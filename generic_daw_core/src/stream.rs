@@ -3,8 +3,8 @@ use crate::{
 	TimedMidiAction,
 };
 use cpal::{
-	BufferSize, Device, I24, Sample as _, SampleFormat, Stream, StreamConfig, SupportedBufferSize,
-	U24,
+	BufferSize, Device, ErrorKind, I24, Sample as _, SampleFormat, Stream, StreamConfig,
+	SupportedBufferSize, U24,
 	traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _},
 };
 use log::{error, warn};
@@ -15,7 +15,7 @@ use std::{
 	collections::HashMap,
 	mem::MaybeUninit,
 	num::NonZero,
-	sync::{Arc, LazyLock},
+	sync::{Arc, LazyLock, Mutex},
 };
 use utils::{NoDebug, boxed_slice};
 
@@ -189,6 +189,7 @@ pub fn build_streams(
 	sample_rate: Option<NonZero<u32>>,
 	frames: Option<NonZero<u32>>,
 	processor: PullSlot<(PullSlot<AudioThread>, ThreadPool)>,
+	sender: oneshot::Sender<(AudioThread, ThreadPool)>,
 ) -> (Streams, u16, NonZero<u16>, NonZero<u32>, NonZero<u32>) {
 	let (midi_input, midi_consumer) = build_midi_input_connection(input_port);
 
@@ -241,6 +242,7 @@ pub fn build_streams(
 		midi_output,
 		midi_consumer,
 		audio_consumer,
+		sender,
 	);
 
 	if let Some(audio_input_stream) = &mut audio_input {
@@ -442,6 +444,7 @@ fn build_audio_output_stream(
 	midi_output: Option<MidiOutputConnection>,
 	midi_consumer: Consumer<TimedMidiAction<u64>>,
 	audio_consumer: Consumer<f32>,
+	sender: oneshot::Sender<(AudioThread, ThreadPool)>,
 ) -> (NoDebug<Stream>, NonZero<u16>) {
 	let channels = device
 		.supported_output_configs()
@@ -460,12 +463,15 @@ fn build_audio_output_stream(
 	let frames = frames.or(NonZero::new(2048)).unwrap();
 	let mut audio_out = boxed_slice![0.0; frames.get() as usize * usize::from(channels.get())];
 
+	let processor = Arc::new(Mutex::new(processor));
+	let mut sender = Some(sender);
+
 	let mut callback = build_audio_output_callback(
 		sample_rate,
 		frames,
 		input_channels,
 		channels,
-		processor,
+		processor.clone(),
 		midi_output,
 		midi_consumer,
 		audio_consumer,
@@ -505,7 +511,26 @@ fn build_audio_output_stream(
 					sample_format => panic!("unsupported sample format {sample_format}"),
 				}
 			},
-			|err| error!("{err}"),
+			move |err| {
+				if let ErrorKind::DeviceNotAvailable
+				| ErrorKind::HostUnavailable
+				| ErrorKind::PermissionDenied
+				| ErrorKind::StreamInvalidated
+				| ErrorKind::BackendError
+				| ErrorKind::Other = err.kind()
+					&& let Some(sender) = sender.take()
+					&& let slot = std::mem::replace(
+						&mut *processor.lock().unwrap(),
+						PullSlot::Empty(oneshot::channel().1),
+					)
+					&& let Some((slot, pool)) = slot.into_inner()
+					&& let Some(processor) = slot.into_inner()
+				{
+					sender.send((processor, pool)).unwrap();
+				} else {
+					error!("{err}");
+				}
+			},
 			None,
 		)
 		.unwrap();
@@ -518,7 +543,7 @@ fn build_audio_output_callback(
 	frames: NonZero<u32>,
 	input_channels: u16,
 	output_channels: NonZero<u16>,
-	mut processor: PullSlot<(PullSlot<AudioThread>, ThreadPool)>,
+	processor: Arc<Mutex<PullSlot<(PullSlot<AudioThread>, ThreadPool)>>>,
 	mut midi_output: Option<MidiOutputConnection>,
 	mut midi_consumer: Consumer<TimedMidiAction<u64>>,
 	mut audio_consumer: Consumer<f32>,
@@ -557,6 +582,10 @@ fn build_audio_output_callback(
 				warn!("empty ring buffer");
 				rest.fill(0.0);
 			}
+
+			let Ok(mut processor) = processor.try_lock() else {
+				continue;
+			};
 
 			processor.process(
 				midi_input,

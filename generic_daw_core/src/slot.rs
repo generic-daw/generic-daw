@@ -64,4 +64,11 @@ impl<T> PullSlot<T> {
 			}),
 		}
 	}
+
+	pub fn into_inner(self) -> Option<T> {
+		match self {
+			Self::Full(t) => Some(t),
+			Self::Empty(t) => t.recv().ok(),
+		}
+	}
 }

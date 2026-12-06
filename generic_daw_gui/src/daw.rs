@@ -347,21 +347,23 @@ impl Daw {
 		let config = Config::read();
 		let state = State::read();
 
-		let (sender, receiver) = oneshot::channel();
+		let (e_sender, e_receiver) = oneshot::channel();
+		let (p_sender, p_receiver) = oneshot::channel();
 		let (streams, input_channels, output_channels, sample_rate, frames) = build_streams(
 			&config.audio.devices.as_core(),
 			config.midi.input.as_deref(),
 			config.midi.output.as_deref(),
 			config.audio.sample_rate,
 			config.audio.buffer_size,
-			PullSlot::Empty(receiver),
+			PullSlot::Empty(p_receiver),
+			e_sender,
 		);
 
 		let project = Project::unique();
 		let (mut arrangement, processor, batches) =
 			Arrangement::create(input_channels, output_channels, sample_rate, frames);
 		let pool = processor.create_pool();
-		sender.send((PullSlot::Full(processor), pool)).unwrap();
+		p_sender.send((PullSlot::Full(processor), pool)).unwrap();
 		arrangement.replace_streams(Some(streams));
 
 		let arrangement_view = ArrangementView::new(arrangement, &state, None);
@@ -420,6 +422,13 @@ impl Daw {
 					.map(Box::new)
 					.map(NoClone)
 					.map(arrangement_view::Message::Batch)
+					.map(move |message| Message::Arrangement(project, message)),
+				Task::perform(e_receiver.into_future(), Result::ok)
+					.and_then(Task::done)
+					.map(Box::new)
+					.map(NoDebug)
+					.map(NoClone)
+					.map(arrangement_view::Message::RebuildStream)
 					.map(move |message| Message::Arrangement(project, message)),
 				init,
 			]),
@@ -482,7 +491,7 @@ impl Daw {
 					project,
 					path,
 					NoClone(NoDebug(mut arrangement)),
-					NoClone(NoDebug(processor)),
+					NoClone(NoDebug(mut processor)),
 					view,
 				) = *data;
 
@@ -504,11 +513,19 @@ impl Daw {
 
 				arrangement
 					.replace_streams(self.arrangement_view.arrangement.replace_streams(None));
-				let mut arrangement = std::mem::replace(
+				arrangement = std::mem::replace(
 					&mut self.arrangement_view,
 					ArrangementView::new(arrangement, &self.state, view),
 				)
 				.arrangement;
+
+				processor = self.arrangement_view.arrangement.change_config(
+					processor,
+					arrangement.transport().input_channels,
+					arrangement.transport().output_channels,
+					arrangement.transport().sample_rate,
+					arrangement.transport().frames,
+				);
 
 				let p_receiver = arrangement.request_processor(PullSlot::Full(processor));
 
@@ -851,7 +868,7 @@ impl Daw {
 				let project = self.project;
 				return self
 					.arrangement_view
-					.change_config()
+					.rebuild_stream()
 					.map(move |message| Message::Arrangement(project, message));
 			}
 			Message::RescanPlugins => {

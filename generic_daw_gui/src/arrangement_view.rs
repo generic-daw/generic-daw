@@ -78,7 +78,7 @@ use utils::{NoClone, NoDebug};
 
 #[derive(Clone, Debug)]
 pub enum Message {
-	ChangeConfig(NoClone<NoDebug<Box<(AudioThread, ThreadPool)>>>),
+	RebuildStream(NoClone<NoDebug<Box<(AudioThread, ThreadPool)>>>),
 	Batch(NoClone<Box<Batch>>),
 	DrainQueue,
 	RequestUpdate,
@@ -231,8 +231,15 @@ impl ArrangementView {
 		state: &mut State,
 	) -> Action<daw::Instruction, Message> {
 		match message {
-			Message::ChangeConfig(NoClone(NoDebug(processor))) => {
-				self.arrangement.change_config(*processor, config);
+			Message::RebuildStream(NoClone(NoDebug(processor))) => {
+				return self
+					.arrangement
+					.rebuild_stream(*processor, config)
+					.map(Box::new)
+					.map(NoDebug)
+					.map(NoClone)
+					.map(Message::RebuildStream)
+					.into();
 			}
 			Message::Batch(NoClone(msg)) => {
 				let before = self.arrangement.transport().position;
@@ -2602,7 +2609,7 @@ impl ArrangementView {
 		self.arrangement.save(clap_host, view)
 	}
 
-	pub fn change_config(&mut self) -> Task<Message> {
+	pub fn rebuild_stream(&mut self) -> Task<Message> {
 		let (_, a_receiver) = oneshot::channel();
 		Task::perform(
 			self.arrangement
@@ -2614,7 +2621,7 @@ impl ArrangementView {
 		.map(Box::new)
 		.map(NoDebug)
 		.map(NoClone)
-		.map(Message::ChangeConfig)
+		.map(Message::RebuildStream)
 	}
 
 	pub fn hover_file(&mut self, file: Arc<Path>, kind: FileKind) {

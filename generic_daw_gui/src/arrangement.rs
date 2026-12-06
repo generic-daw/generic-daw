@@ -157,38 +157,64 @@ impl Arrangement {
 		receiver
 	}
 
-	pub fn change_config(
+	pub fn rebuild_stream(
 		&mut self,
-		(mut processor, mut pool): (AudioThread, ThreadPool),
+		(processor, mut pool): (AudioThread, ThreadPool),
 		config: &Config,
-	) {
+	) -> Task<(AudioThread, ThreadPool)> {
 		self.replace_streams(None);
-		let (sender, receiver) = oneshot::channel();
+		let (e_sender, e_receiver) = oneshot::channel();
+		let (p_sender, p_receiver) = oneshot::channel();
 		let (streams, input_channels, output_channels, sample_rate, frames) = build_streams(
 			&config.audio.devices.as_core(),
 			config.midi.input.as_deref(),
 			config.midi.output.as_deref(),
 			config.audio.sample_rate,
 			config.audio.buffer_size,
-			PullSlot::Empty(receiver),
+			PullSlot::Empty(p_receiver),
+			e_sender,
 		);
 		self.replace_streams(Some(streams));
 
+		let processor = self.change_config(
+			processor,
+			input_channels,
+			output_channels,
+			sample_rate,
+			frames,
+		);
+
+		if self.transport.frames != frames {
+			drop(pool);
+			pool = processor.create_pool();
+		}
+
+		p_sender.send((PullSlot::Full(processor), pool)).unwrap();
+
+		Task::perform(e_receiver.into_future(), Result::ok).and_then(Task::done)
+	}
+
+	pub fn change_config(
+		&mut self,
+		mut processor: AudioThread,
+		input_channels: u16,
+		output_channels: NonZero<u16>,
+		sample_rate: NonZero<u32>,
+		frames: NonZero<u32>,
+	) -> AudioThread {
 		processor.change_config(input_channels, output_channels, sample_rate, frames);
 
 		if self.transport.frames != frames {
 			self.recorded_samples = boxed_slice![[0.0; 2]; frames.get() as usize];
 			self.recorded_actions = boxed_slice![MaybeUninit::uninit(); ((31250 + 313) * frames.get() as usize).div_ceil(sample_rate.get() as usize)];
-			drop(pool);
-			pool = processor.create_pool();
 		}
-
-		sender.send((PullSlot::Full(processor), pool)).unwrap();
 
 		self.transport.input_channels = input_channels;
 		self.transport.output_channels = output_channels;
 		self.transport.sample_rate = sample_rate;
 		self.transport.frames = frames;
+
+		processor
 	}
 
 	pub fn update(&mut self, mut batch: Batch) {
