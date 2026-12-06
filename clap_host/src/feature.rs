@@ -1,9 +1,9 @@
 use clack_host::plugin::features::{
 	AMBISONIC, ANALYZER, AUDIO_EFFECT, CHORUS, COMPRESSOR, DEESSER, DELAY, DISTORTION,
-	DRUM_MACHINE, EQUALIZER, FILTER, FLANGER, FREQUENCY_SHIFTER, GLITCH, GRANULAR, INSTRUMENT,
-	LIMITER, MASTERING, MIXING, MONO, MULTI_EFFECTS, NOTE_EFFECT, PHASE_VOCODER, PHASER,
-	PITCH_CORRECTION, PITCH_SHIFTER, RESTORATION, REVERB, SAMPLER, STEREO, SURROUND, SYNTHESIZER,
-	TRANSIENT_SHAPER, TREMOLO, UTILITY,
+	DRUM_MACHINE, EQUALIZER, EXPANDER, FILTER, FLANGER, FREQUENCY_SHIFTER, GATE, GLITCH, GRANULAR,
+	INSTRUMENT, LIMITER, MASTERING, MIXING, MONO, MULTI_EFFECTS, NOTE_DETECTOR, NOTE_EFFECT,
+	PHASE_VOCODER, PHASER, PITCH_CORRECTION, PITCH_SHIFTER, RESTORATION, REVERB, SAMPLER, STEREO,
+	SURROUND, SYNTHESIZER, TRANSIENT_SHAPER, TREMOLO, UTILITY,
 };
 use std::{
 	ffi::CStr,
@@ -37,7 +37,7 @@ impl Feature {
 			INSTRUMENT => Self::Category(Category::Instrument),
 			AUDIO_EFFECT => Self::Category(Category::AudioEffect),
 			NOTE_EFFECT => Self::Category(Category::NoteEffect),
-			c"note-detector" => Self::Category(Category::NoteDetector),
+			NOTE_DETECTOR => Self::Category(Category::NoteDetector),
 			ANALYZER => Self::Category(Category::Analyzer),
 
 			SYNTHESIZER => Self::Subcategory(Subcategory::Synthesizer),
@@ -54,8 +54,8 @@ impl Feature {
 			DISTORTION => Self::Subcategory(Subcategory::Distortion),
 			TRANSIENT_SHAPER => Self::Subcategory(Subcategory::TransientShaper),
 			COMPRESSOR => Self::Subcategory(Subcategory::Compressor),
-			c"expander" => Self::Subcategory(Subcategory::Expander),
-			c"gate" => Self::Subcategory(Subcategory::Gate),
+			EXPANDER => Self::Subcategory(Subcategory::Expander),
+			GATE => Self::Subcategory(Subcategory::Gate),
 			LIMITER => Self::Subcategory(Subcategory::Limiter),
 			FLANGER => Self::Subcategory(Subcategory::Flanger),
 			CHORUS => Self::Subcategory(Subcategory::Chorus),
