@@ -85,13 +85,15 @@ impl HostParamsImplMainThread for MainThread<'_> {
 			self.mark_dirty();
 		}
 
-		self.params_rescan
-			.update(|params_rescan| params_rescan | flags);
+		let old_flags = self.params_rescan.get();
+		self.params_rescan.set(old_flags | flags);
 
-		self.shared
-			.sender
-			.send(MainThreadMessage::RescanParams)
-			.unwrap();
+		if old_flags.is_empty() {
+			self.shared
+				.sender
+				.send(MainThreadMessage::RescanParams)
+				.unwrap();
+		}
 	}
 
 	fn clear(&self, _param_id: ClapId, _flags: ParamClearFlags) {}
