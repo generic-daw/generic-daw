@@ -30,7 +30,7 @@ pub use clack_extensions::{
 };
 pub use clack_host::{
 	host::HostInfo,
-	utils::{BeatTime, ClapId, Cookie, SecondsTime},
+	utils::{BeatTime, ClapId, SecondsTime},
 };
 pub use feature::{Capability, Category, Feature, Subcategory};
 pub use main_thread::MainThreadMessage;

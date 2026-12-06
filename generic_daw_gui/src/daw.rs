@@ -1138,7 +1138,6 @@ impl Daw {
 				if let Some(state) = self
 					.clap_host
 					.get_state(from, StateContextType::ForDuplicate)
-					.map(Box::from)
 				{
 					return self.update(Message::ClapHost(clap_host::Message::SetState(
 						to,

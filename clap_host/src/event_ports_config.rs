@@ -12,10 +12,10 @@ impl EventPortsConfig {
 		let note_ports = *plugin.access_shared_handler(|s| s.ext.note_ports.get())?;
 
 		let mut buffer = NotePortInfoBuffer::new();
-		let preferred_dialects = (0..note_ports.count(&mut plugin.plugin_handle(), is_input))
+		let preferred_dialects = (0..note_ports.count(&plugin.plugin_handle(), is_input))
 			.map(|i| {
 				note_ports
-					.get(&mut plugin.plugin_handle(), i, is_input, &mut buffer)
+					.get(&plugin.plugin_handle(), i, is_input, &mut buffer)
 					.and_then(|info| info.preferred_dialect)
 					.unwrap_or(NoteDialect::Clap)
 			})

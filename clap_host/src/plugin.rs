@@ -134,7 +134,7 @@ impl Plugin {
 		} else if let Err(err) = self
 			.instance
 			.access_shared_handler(|s| *s.ext.gui.get().unwrap())
-			.set_scale(&mut self.instance.plugin_handle(), scale.into())
+			.set_scale(&self.instance.plugin_handle(), scale.into())
 		{
 			warn!(
 				"{}: {err}",
@@ -158,7 +158,7 @@ impl Plugin {
 		*can_resize.get_or_insert_with(|| {
 			self.instance
 				.access_shared_handler(|s| *s.ext.gui.get().unwrap())
-				.can_resize(&mut self.instance.plugin_handle())
+				.can_resize(&self.instance.plugin_handle())
 		})
 	}
 
@@ -228,7 +228,7 @@ impl Plugin {
 			.ok()?;
 
 		if let Some(&latency) = self.instance.access_shared_handler(|s| s.ext.latency.get()) {
-			audio_buffers.set_latency(latency.get(&mut self.instance.plugin_handle()));
+			audio_buffers.set_latency(latency.get(&self.instance.plugin_handle()));
 		}
 
 		Some(AudioThread::new(
@@ -300,7 +300,7 @@ impl Plugin {
 
 	pub fn rescan_params(&mut self) {
 		let flags = self.instance.access_handler_mut(|mt| {
-			std::mem::replace(&mut mt.params_rescan, ParamRescanFlags::empty())
+			std::mem::replace(mt.params_rescan.get_mut(), ParamRescanFlags::empty())
 		});
 
 		if flags.requires_restart() {
@@ -327,7 +327,7 @@ impl Plugin {
 			.instance
 			.access_shared_handler(|s| *s.ext.preset_load.get().unwrap())
 			.load_from_location(
-				&mut self.instance.plugin_handle(),
+				&self.instance.plugin_handle(),
 				preset.location.as_clap(),
 				preset.load_key.as_deref(),
 			) {
@@ -341,7 +341,7 @@ impl Plugin {
 	pub fn tick_timer(&mut self, timer_id: TimerId) {
 		self.instance
 			.access_shared_handler(|s| *s.ext.timer.get().unwrap())
-			.on_timer(&mut self.instance.plugin_handle(), timer_id);
+			.on_timer(&self.instance.plugin_handle(), timer_id);
 	}
 
 	#[must_use]
@@ -362,7 +362,7 @@ impl Plugin {
 
 		if !self.is_created
 			&& let Some(&gui) = self.instance.access_shared_handler(|s| s.ext.gui.get())
-			&& let Err(err) = gui.create(&mut self.instance.plugin_handle(), config)
+			&& let Err(err) = gui.create(&self.instance.plugin_handle(), config)
 		{
 			warn!(
 				"{}: {err}",
@@ -379,7 +379,7 @@ impl Plugin {
 		if self.is_created
 			&& let Some(&gui) = self.instance.access_shared_handler(|s| s.ext.gui.get())
 		{
-			gui.destroy(&mut self.instance.plugin_handle());
+			gui.destroy(&self.instance.plugin_handle());
 		}
 
 		self.is_created = false;
@@ -400,7 +400,7 @@ impl Plugin {
 			self.instance
 				.access_shared_handler(|s| *s.ext.gui.get().unwrap())
 				.set_parent(
-					&mut self.instance.plugin_handle(),
+					&self.instance.plugin_handle(),
 					Window::from_window(&window).unwrap(),
 				)
 		} {
@@ -426,7 +426,7 @@ impl Plugin {
 			self.instance
 				.access_shared_handler(|s| *s.ext.gui.get().unwrap())
 				.set_transient(
-					&mut self.instance.plugin_handle(),
+					&self.instance.plugin_handle(),
 					Window::from_window(&window).unwrap(),
 				)
 		} {
@@ -442,7 +442,7 @@ impl Plugin {
 
 		if !self.is_shown
 			&& let Some(&gui) = self.instance.access_shared_handler(|s| s.ext.gui.get())
-			&& let Err(err) = gui.show(&mut self.instance.plugin_handle())
+			&& let Err(err) = gui.show(&self.instance.plugin_handle())
 		{
 			warn!(
 				"{}: {err}",
@@ -456,7 +456,7 @@ impl Plugin {
 	pub fn hide(&mut self) {
 		if self.is_shown
 			&& let Some(&gui) = self.instance.access_shared_handler(|s| s.ext.gui.get())
-			&& let Err(err) = gui.hide(&mut self.instance.plugin_handle())
+			&& let Err(err) = gui.hide(&self.instance.plugin_handle())
 		{
 			warn!(
 				"{}: {err}",
@@ -474,7 +474,7 @@ impl Plugin {
 		let GuiSize { width, height } = self
 			.instance
 			.access_shared_handler(|s| *s.ext.gui.get().unwrap())
-			.get_size(&mut self.instance.plugin_handle())?;
+			.get_size(&self.instance.plugin_handle())?;
 
 		Some(Size::from_native((width as f32, height as f32)))
 	}
@@ -498,8 +498,8 @@ impl Plugin {
 		let gui = self
 			.instance
 			.access_shared_handler(|s| *s.ext.gui.get().unwrap());
-		let size = gui.adjust_size(&mut self.instance.plugin_handle(), size)?;
-		gui.set_size(&mut self.instance.plugin_handle(), size)
+		let size = gui.adjust_size(&self.instance.plugin_handle(), size)?;
+		gui.set_size(&self.instance.plugin_handle(), size)
 			.inspect_err(|err| {
 				warn!(
 					"{}: {err}",
@@ -515,13 +515,13 @@ impl Plugin {
 	pub fn set_render_mode(&mut self, render_mode: RenderMode) {
 		if let Some(&render) = self.instance.access_shared_handler(|s| s.ext.render.get()) {
 			if render_mode == RenderMode::Offline
-				&& render.has_realtime_requirement(&mut self.instance.plugin_handle())
+				&& render.has_realtime_requirement(&self.instance.plugin_handle())
 			{
 				warn!(
 					"{}: Plugin has hard realtime requirement.",
 					self.instance.access_shared_handler(|s| &s.descriptor)
 				);
-			} else if let Err(err) = render.set(&mut self.instance.plugin_handle(), render_mode) {
+			} else if let Err(err) = render.set(&self.instance.plugin_handle(), render_mode) {
 				warn!(
 					"{}: {err}",
 					self.instance.access_shared_handler(|s| &s.descriptor)
@@ -531,18 +531,21 @@ impl Plugin {
 	}
 
 	#[must_use]
-	pub fn get_state(&mut self, context_type: StateContextType) -> Option<&[u8]> {
-		if self.instance.access_handler(|mt| mt.state.is_none()) {
+	pub fn get_state(&mut self, context_type: StateContextType) -> Option<Box<[u8]>> {
+		if self
+			.instance
+			.access_handler_mut(|mt| mt.state.get_mut().is_none())
+		{
 			let mut buf = Vec::new();
 
 			if let Err(err) = if let Some(&state_context) = self
 				.instance
 				.access_shared_handler(|s| s.ext.state_context.get())
 			{
-				state_context.save(&mut self.instance.plugin_handle(), &mut buf, context_type)
+				state_context.save(&self.instance.plugin_handle(), &mut buf, context_type)
 			} else if let Some(&state) = self.instance.access_shared_handler(|s| s.ext.state.get())
 			{
-				state.save(&mut self.instance.plugin_handle(), &mut buf)
+				state.save(&self.instance.plugin_handle(), &mut buf)
 			} else {
 				return None;
 			} {
@@ -559,7 +562,7 @@ impl Plugin {
 			);
 
 			self.instance
-				.access_handler_mut(|mt| mt.state = Some(buf.into_boxed_slice()));
+				.access_handler_mut(|mt| *mt.state.get_mut() = Some(buf.into_boxed_slice()));
 		} else {
 			info!(
 				"{}: state cache hit",
@@ -567,7 +570,8 @@ impl Plugin {
 			);
 		}
 
-		self.instance.access_handler(|mt| mt.state.as_deref())
+		self.instance
+			.access_handler_mut(|mt| mt.state.get_mut().clone())
 	}
 
 	pub fn set_state(&mut self, buf: &[u8], context_type: StateContextType) {
@@ -575,9 +579,9 @@ impl Plugin {
 			.instance
 			.access_shared_handler(|s| s.ext.state_context.get())
 		{
-			state_context.load(&mut self.instance.plugin_handle(), &mut &*buf, context_type)
+			state_context.load(&self.instance.plugin_handle(), &mut &*buf, context_type)
 		} else if let Some(&state) = self.instance.access_shared_handler(|s| s.ext.state.get()) {
-			state.load(&mut self.instance.plugin_handle(), &mut &*buf)
+			state.load(&self.instance.plugin_handle(), &mut &*buf)
 		} else {
 			return;
 		} {
@@ -589,7 +593,7 @@ impl Plugin {
 		}
 
 		self.instance
-			.access_handler_mut(|mt| mt.state = Some(buf.into()));
+			.access_handler_mut(|mt| *mt.state.get_mut() = Some(buf.into()));
 	}
 }
 

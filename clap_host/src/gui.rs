@@ -18,7 +18,7 @@ impl Gui {
 		plugin
 			.access_shared_handler(|s| s.ext.gui.get().copied())
 			.map_or_default(|gui| {
-				if let Some(config) = gui.get_preferred_api(&mut plugin.plugin_handle())
+				if let Some(config) = gui.get_preferred_api(&plugin.plugin_handle())
 					&& config.api_type == API_TYPE
 				{
 					return if config.is_floating {
@@ -36,14 +36,14 @@ impl Gui {
 					is_floating: false,
 				};
 
-				if gui.is_api_supported(&mut plugin.plugin_handle(), config) {
+				if gui.is_api_supported(&plugin.plugin_handle(), config) {
 					Self::Embedded {
 						can_resize: None,
 						scale_factor: 1.0,
 					}
 				} else {
 					config.is_floating = true;
-					if gui.is_api_supported(&mut plugin.plugin_handle(), config) {
+					if gui.is_api_supported(&plugin.plugin_handle(), config) {
 						Self::Floating
 					} else {
 						Self::None

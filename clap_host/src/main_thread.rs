@@ -10,7 +10,8 @@ use clack_extensions::{
 };
 use clack_host::prelude::*;
 use log::{log_enabled, warn};
-use std::{ffi::CStr, fmt::Write as _, time::Duration};
+use std::{cell::Cell, ffi::CStr, fmt::Write as _, time::Duration};
+use utils::NoDebug;
 
 #[derive(Clone, Debug)]
 pub enum MainThreadMessage {
@@ -30,26 +31,26 @@ pub enum MainThreadMessage {
 #[derive(Debug)]
 pub struct MainThread<'a> {
 	pub shared: &'a Shared<'a>,
-	pub params_rescan: ParamRescanFlags,
+	pub params_rescan: Cell<ParamRescanFlags>,
 	pub presets: Vec<Preset>,
-	pub state: Option<Box<[u8]>>,
-	pub next_timer_id: u32,
+	pub state: NoDebug<Cell<Option<Box<[u8]>>>>,
+	pub next_timer_id: Cell<u32>,
 }
 
 impl<'a> MainThread<'a> {
 	pub fn new(shared: &'a Shared<'a>) -> Self {
 		Self {
 			shared,
-			params_rescan: ParamRescanFlags::empty(),
+			params_rescan: Cell::new(ParamRescanFlags::empty()),
 			presets: Vec::new(),
-			state: None,
-			next_timer_id: 0,
+			state: NoDebug::default(),
+			next_timer_id: Cell::default(),
 		}
 	}
 }
 
 impl<'a> MainThreadHandler<'a> for MainThread<'a> {
-	fn initialized(&mut self, instance: InitializedPluginHandle<'a>) {
+	fn initialized(&self, instance: InitializedPluginHandle<'a>) {
 		self.shared.initialized(instance);
 	}
 }
@@ -59,11 +60,11 @@ impl HostAudioPortsImpl for MainThread<'_> {
 		true
 	}
 
-	fn rescan(&mut self, _flags: AudioPortRescanFlags) {}
+	fn rescan(&self, _flags: AudioPortRescanFlags) {}
 }
 
 impl HostLatencyImpl for MainThread<'_> {
-	fn changed(&mut self) {}
+	fn changed(&self) {}
 }
 
 impl HostNotePortsImpl for MainThread<'_> {
@@ -71,11 +72,11 @@ impl HostNotePortsImpl for MainThread<'_> {
 		NoteDialects::all()
 	}
 
-	fn rescan(&mut self, _flags: NotePortRescanFlags) {}
+	fn rescan(&self, _flags: NotePortRescanFlags) {}
 }
 
 impl HostParamsImplMainThread for MainThread<'_> {
-	fn rescan(&mut self, flags: ParamRescanFlags) {
+	fn rescan(&self, flags: ParamRescanFlags) {
 		if flags.is_empty() {
 			return;
 		}
@@ -84,7 +85,8 @@ impl HostParamsImplMainThread for MainThread<'_> {
 			self.mark_dirty();
 		}
 
-		self.params_rescan |= flags;
+		self.params_rescan
+			.update(|params_rescan| params_rescan | flags);
 
 		self.shared
 			.sender
@@ -92,11 +94,11 @@ impl HostParamsImplMainThread for MainThread<'_> {
 			.unwrap();
 	}
 
-	fn clear(&mut self, _param_id: ClapId, _flags: ParamClearFlags) {}
+	fn clear(&self, _param_id: ClapId, _flags: ParamClearFlags) {}
 }
 
 impl HostPresetLoadImpl for MainThread<'_> {
-	fn loaded(&mut self, location: preset_data::Location<'_>, load_key: Option<&CStr>) {
+	fn loaded(&self, location: preset_data::Location<'_>, load_key: Option<&CStr>) {
 		if let Some(preset) = self.presets.iter().find(|preset| {
 			preset.location.as_clap() == location && preset.load_key.as_deref() == load_key
 		}) {
@@ -109,7 +111,7 @@ impl HostPresetLoadImpl for MainThread<'_> {
 
 	#[expect(clippy::renamed_function_params)]
 	fn on_error(
-		&mut self,
+		&self,
 		location: preset_data::Location<'_>,
 		load_key: Option<&CStr>,
 		error_code: i32,
@@ -144,15 +146,15 @@ impl HostPresetLoadImpl for MainThread<'_> {
 }
 
 impl HostStateImpl for MainThread<'_> {
-	fn mark_dirty(&mut self) {
-		self.state = None;
+	fn mark_dirty(&self) {
+		self.state.take();
 	}
 }
 
 impl HostTimerImpl for MainThread<'_> {
-	fn register_timer(&mut self, period_ms: u32) -> Result<TimerId, HostError> {
-		let timer_id = TimerId(self.next_timer_id);
-		self.next_timer_id += 1;
+	fn register_timer(&self, period_ms: u32) -> Result<TimerId, HostError> {
+		let timer_id = TimerId(self.next_timer_id.get());
+		self.next_timer_id.set(timer_id.0 + 1);
 
 		self.shared
 			.sender
@@ -165,7 +167,7 @@ impl HostTimerImpl for MainThread<'_> {
 		Ok(timer_id)
 	}
 
-	fn unregister_timer(&mut self, timer_id: TimerId) -> Result<(), HostError> {
+	fn unregister_timer(&self, timer_id: TimerId) -> Result<(), HostError> {
 		self.shared
 			.sender
 			.send(MainThreadMessage::UnregisterTimer(timer_id))

@@ -1,5 +1,5 @@
 use clap_host::{
-	ClapId, Cookie,
+	ClapId,
 	events::{
 		self, ClapEvent, Event as _, EventFlags, Match, Midi2Event, MidiEvent, NoteDialect,
 		NoteOffEvent, NoteOnEvent, ParamValueEvent, Pckn, UnknownEvent, spaces::CoreEventSpace,
@@ -126,7 +126,6 @@ impl events::EventImpl for Event {
 					param_id,
 					Pckn::new(0u16, 0u16, Match::All, Match::All),
 					value.into(),
-					Cookie::empty(),
 				)
 				.with_flags(flags),
 			),

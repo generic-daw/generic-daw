@@ -11,7 +11,7 @@ workspace = true
 dsp.workspace = true
 utils.workspace = true
 
-clack-extensions = { version = "0.1.1", features = [
+clack-extensions = { git = "https://github.com/edwloef/clack.git", branch = "generic-daw", features = [
 	"audio-ports",
 	"clack-host",
 	"gui",
@@ -29,7 +29,7 @@ clack-extensions = { version = "0.1.1", features = [
 	"thread-pool",
 	"timer",
 ] }
-clack-host = "0.1.1"
+clack-host = { git = "https://github.com/edwloef/clack.git", branch = "generic-daw" }
 log = "0.4.35"
 raw-window-handle = "0.6.2"
 walkdir = "2.5.1"

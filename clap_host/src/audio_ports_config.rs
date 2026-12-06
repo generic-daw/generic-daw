@@ -12,10 +12,10 @@ impl AudioPortsConfig {
 		let audio_ports = *plugin.access_shared_handler(|s| s.ext.audio_ports.get())?;
 
 		let mut buffer = AudioPortInfoBuffer::new();
-		let channel_counts = (0..audio_ports.count(&mut plugin.plugin_handle(), is_input))
+		let channel_counts = (0..audio_ports.count(&plugin.plugin_handle(), is_input))
 			.map(|i| {
 				audio_ports
-					.get(&mut plugin.plugin_handle(), i, is_input, &mut buffer)
+					.get(&plugin.plugin_handle(), i, is_input, &mut buffer)
 					.map_or_default(|info| info.channel_count)
 			})
 			.collect::<Box<_>>();

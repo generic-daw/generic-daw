@@ -23,7 +23,7 @@ impl Param {
 	pub fn all(plugin: &mut PluginInstance<Host>) -> Option<Box<[Self]>> {
 		let params = *plugin.access_shared_handler(|s| s.ext.params.get())?;
 
-		let count = params.count(&mut plugin.plugin_handle());
+		let count = params.count(&plugin.plugin_handle());
 
 		let mut params = (0..count)
 			.filter_map(|index| Self::try_new(plugin, index))
@@ -39,7 +39,7 @@ impl Param {
 	fn try_new(plugin: &mut PluginInstance<Host>, index: u32) -> Option<Self> {
 		let params = *plugin.access_shared_handler(|s| s.ext.params.get())?;
 		let mut buffer = ParamInfoBuffer::new();
-		let param = params.get_info(&mut plugin.plugin_handle(), index, &mut buffer)?;
+		let param = params.get_info(&plugin.plugin_handle(), index, &mut buffer)?;
 
 		Some(Self {
 			id: param.id,
@@ -70,14 +70,14 @@ impl Param {
 		}
 
 		if flags.contains(ParamRescanFlags::VALUES)
-			&& let Some(value) = params.get_value(&mut plugin.plugin_handle(), self.id)
+			&& let Some(value) = params.get_value(&plugin.plugin_handle(), self.id)
 		{
 			self.value = value as f32;
 		}
 
 		if (flags.contains(ParamRescanFlags::VALUES) || flags.contains(ParamRescanFlags::TEXT))
 			&& let Ok(value_text) = params.value_to_text(
-				&mut plugin.plugin_handle(),
+				&plugin.plugin_handle(),
 				self.id,
 				self.value.into(),
 				&mut [0; 256],
