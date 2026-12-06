@@ -15,13 +15,17 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macOS-latest]
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@cargo-hack
       - uses: Swatinem/rust-cache@v2
-      - if: matrix.os == 'ubuntu-latest'
+      - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo hack check --workspace
   clippy:
@@ -30,14 +34,18 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macOS-latest]
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - if: matrix.os == 'ubuntu-latest'
+      - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo clippy -- -D warnings
   build:
@@ -50,12 +58,16 @@ jobs:
           - { os: ubuntu-latest, path: target/release/generic_daw }
           - { os: windows-latest, path: target/release/generic_daw.exe }
           - { os: macos-latest, path: target/release/generic_daw }
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - if: matrix.os.os == 'ubuntu-latest'
+      - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo build --release
       - uses: actions/upload-artifact@v7
