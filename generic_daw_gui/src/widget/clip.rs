@@ -1,5 +1,9 @@
 use crate::{
-	arrangement_view::{AudioClipRef, AudioRecording, MidiClipRef, MidiRecording, format_db},
+	arrangement::{
+		audio_recording::AudioRecording, midi_pattern::MidiPattern, midi_recording::MidiRecording,
+		sample::Sample,
+	},
+	arrangement_view::format_db,
 	state::Grid,
 	widget::{
 		ALPHA_1_3, ALPHA_2_3, LINE_HEIGHT, frames_per_px,
@@ -8,7 +12,7 @@ use crate::{
 	},
 };
 use generic_daw_core::{
-	MidiPatternId, SampleId, Transition, Transport,
+	AudioClip, MidiClip, MidiPatternId, SampleId, Transition, Transport,
 	time::{BeatTime, SecondsTime},
 };
 use iced::{
@@ -92,6 +96,20 @@ impl Default for State {
 			enabled: true,
 		}
 	}
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AudioClipRef<'a> {
+	pub sample: &'a Sample,
+	pub clip: &'a AudioClip,
+	pub index: (usize, usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MidiClipRef<'a> {
+	pub pattern: &'a MidiPattern,
+	pub clip: &'a MidiClip,
+	pub index: (usize, usize),
 }
 
 #[derive(Clone, Debug)]
@@ -195,7 +213,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Clip<'_, Message> {
 	}
 
 	fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) -> Node {
-		if let Inner::AudioClip(_) = self.inner {
+		if let Inner::AudioClip(..) = self.inner {
 			let state = tree.state.downcast_mut::<State>();
 			state.volume_paragraph.update(Text {
 				content: &state.volume_text,

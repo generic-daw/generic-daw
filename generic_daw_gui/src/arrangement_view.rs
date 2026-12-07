@@ -1,5 +1,12 @@
 use crate::{
 	action::Action,
+	arrangement::{
+		Arrangement,
+		midi_pattern::MidiPattern,
+		node::{Node, NodeType},
+		sample::Sample,
+		track,
+	},
 	clap_host::{self, ClapHost, PluginId},
 	components::{icon_button, menu_entry, text_icon_button},
 	config::Config,
@@ -19,8 +26,15 @@ use crate::{
 		weakest_bordered_box,
 	},
 	widget::{
-		Clip, Delta, LINE_HEIGHT, Note, Piano, PianoRoll, Playlist, Seeker, TEXT_HEIGHT, Track,
-		frames_per_px, piano_roll, playlist,
+		Delta, LINE_HEIGHT, TEXT_HEIGHT,
+		clip::{AudioClipRef, Clip, MidiClipRef},
+		frames_per_px,
+		note::Note,
+		piano::Piano,
+		piano_roll::{self, PianoRoll},
+		playlist::{self, Playlist},
+		seeker::Seeker,
+		track::Track,
 	},
 };
 use generic_daw_core::{
@@ -37,11 +51,9 @@ use generic_daw_widget::{
 	select_area::{self, SelectArea},
 };
 use iced::{
-	Center, Element, Fill, Shrink, Subscription, Task, Vector, border,
-	futures::SinkExt as _,
-	keyboard,
+	Center, Element, Fill, Shrink, Subscription, Task, Vector, border, keyboard,
 	mouse::Interaction,
-	padding, stream,
+	padding,
 	time::every,
 	widget::{
 		button, center, center_x, center_y, column, container, mouse_area, opaque,
@@ -51,16 +63,11 @@ use iced::{
 	window::frames,
 };
 use iced_split::{Split, Strategy};
-use midi_pattern::MidiPatternPair;
-use node::{Node, NodeType};
-use rtrb::Consumer;
-use sample::SamplePair;
-use smol::{Timer, stream::Stream, unblock};
+use smol::unblock;
 use std::{
 	cell::RefCell,
 	cmp::{Ordering, Reverse},
 	collections::HashMap,
-	io::{self, Read},
 	iter::repeat,
 	path::Path,
 	sync::Arc,
@@ -68,24 +75,6 @@ use std::{
 };
 use sweeten::widget::drag::DragEvent;
 use utils::{NoClone, NoDebug};
-
-mod arrangement;
-mod audio_recording;
-mod channel;
-mod clip;
-mod midi_pattern;
-mod midi_recording;
-mod node;
-mod plugin;
-mod project;
-mod sample;
-mod track;
-
-pub use arrangement::Arrangement;
-pub use audio_recording::AudioRecording;
-pub use clip::{AudioClipRef, MidiClipRef};
-pub use midi_recording::MidiRecording;
-pub use project::Feedback;
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -124,8 +113,8 @@ pub enum Message {
 	PluginMixChanged(NodeId, usize, f32),
 	PluginToggleActive(NodeId, usize),
 
-	SampleLoaded(Option<Box<SamplePair>>),
-	MidiPatternLoaded(Option<Box<MidiPatternPair>>),
+	SampleLoaded(Option<Box<Sample>>),
+	MidiPatternLoaded(Option<Box<MidiPattern>>),
 	AudioClipAdd(SampleId, Option<usize>, BeatTime),
 	MidiClipAdd(MidiPatternId, Option<usize>, BeatTime),
 
@@ -147,7 +136,7 @@ pub enum Message {
 	OutputChangeChannels(NodeId, Channels),
 
 	Freeze(NodeId),
-	FreezeDone(NodeId, Box<SamplePair>, BeatTime),
+	FreezeDone(NodeId, Box<Sample>, BeatTime),
 
 	PlaylistAction(playlist::Action),
 	PianoRollAction(piano_roll::Action),
@@ -557,7 +546,7 @@ impl ArrangementView {
 			}
 			Message::Freeze(node) => return Action::instruction(daw::Instruction::Freeze(node)),
 			Message::FreezeDone(node, sample, pos) => {
-				let id = sample.gui.id;
+				let id = sample.id;
 				self.arrangement.add_sample(*sample);
 
 				let track = self.arrangement.track_of(node).unwrap() + 1;
@@ -1081,19 +1070,17 @@ impl ArrangementView {
 					if kind == FileKind::Midi {
 						self.loading += 1;
 						let transport = *self.arrangement.transport();
-						Task::future(unblock(move || {
-							MidiPatternPair::from_midi(&path, &transport)
-						}))
-						.then(move |pattern| {
-							if let Some(pattern) = pattern {
-								let id = pattern.gui.id;
-								Task::done(Message::MidiPatternLoaded(Some(Box::new(pattern))))
-									.chain(Task::done(Message::MidiClipAdd(id, track, pos)))
-							} else {
-								Task::done(Message::MidiPatternLoaded(None))
-							}
-						})
-						.into()
+						Task::future(unblock(move || MidiPattern::from_midi(&path, &transport)))
+							.then(move |pattern| {
+								if let Some(pattern) = pattern {
+									let id = pattern.id;
+									Task::done(Message::MidiPatternLoaded(Some(Box::new(pattern))))
+										.chain(Task::done(Message::MidiClipAdd(id, track, pos)))
+								} else {
+									Task::done(Message::MidiPatternLoaded(None))
+								}
+							})
+							.into()
 					} else if let Some(sample) = self
 						.arrangement
 						.samples()
@@ -1103,10 +1090,10 @@ impl ArrangementView {
 						self.update(Message::AudioClipAdd(sample.id, track, pos), config, state)
 					} else {
 						self.loading += 1;
-						Task::future(unblock(|| SamplePair::new(path)))
+						Task::future(unblock(|| Sample::new(path)))
 							.then(move |sample| {
 								if let Some(sample) = sample {
-									let id = sample.gui.id;
+									let id = sample.id;
 									Task::done(Message::SampleLoaded(Some(Box::new(sample))))
 										.chain(Task::done(Message::AudioClipAdd(id, track, pos)))
 								} else {
@@ -1117,8 +1104,8 @@ impl ArrangementView {
 					}
 				} else {
 					self.loading += 1;
-					let pattern = MidiPatternPair::from_notes(Vec::new(), "MIDI Pattern");
-					let id = pattern.gui.id;
+					let pattern = MidiPattern::from_notes(Vec::new(), "MIDI Pattern");
+					let id = pattern.id;
 					Action::batch([
 						self.update(
 							Message::MidiPatternLoaded(Some(Box::new(pattern))),
@@ -2583,10 +2570,10 @@ impl ArrangementView {
 			self.update(Message::AudioPreview(sample.id), config, state)
 		} else {
 			self.loading += 1;
-			Task::future(unblock(|| SamplePair::new(path)))
+			Task::future(unblock(|| Sample::new(path)))
 				.then(move |sample| {
 					if let Some(sample) = sample {
-						let id = sample.gui.id;
+						let id = sample.id;
 						Task::done(Message::SampleLoaded(Some(Box::new(sample))))
 							.chain(Task::done(Message::AudioPreview(id)))
 					} else {
@@ -2804,50 +2791,4 @@ pub fn format_mix(amt: f32) -> String {
 		amt.abs() * 100.0,
 		if amt.is_sign_positive() { "" } else { " (i)" }
 	)
-}
-
-fn crc(mut r: impl Read) -> io::Result<u32> {
-	#[repr(align(8))]
-	struct Aligned([u8; 4096]);
-	let Aligned(buf) = &mut Aligned([0; 4096]);
-
-	let mut crc = 0;
-	let mut len;
-
-	while {
-		len = r.read(buf)?;
-		len != 0
-	} {
-		crc = crc32c::crc32c_append(crc, &buf[..len]);
-	}
-
-	Ok(crc)
-}
-
-fn backoff(chunk_size: usize) -> impl FnMut(usize) -> Timer {
-	let min = 32.0 / 192_000.0;
-	let max = 2048.0 / 44_100.0;
-	let mut backoff = min;
-	move |count: usize| {
-		let divisor = (count as f32 / chunk_size as f32).max(0.5);
-		backoff = ((backoff + backoff / divisor) / 2.0).clamp(min, max);
-		Timer::after(Duration::from_secs_f32(backoff))
-	}
-}
-
-fn poll_consumer<T>(mut consumer: Consumer<T>) -> impl Stream<Item = T> {
-	let mut backoff = backoff(1);
-	stream::channel(consumer.buffer().capacity(), async move |mut sender| {
-		loop {
-			let mut count = 0;
-			while let Ok(t) = consumer.pop() {
-				count += 1;
-				sender.send(t).await.unwrap();
-			}
-			if consumer.is_abandoned() {
-				return;
-			}
-			backoff(count).await;
-		}
-	})
 }

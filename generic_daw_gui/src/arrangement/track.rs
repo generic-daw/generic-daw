@@ -1,8 +1,9 @@
 use crate::{
-	arrangement_view::{
-		Message, MidiRecording, audio_recording::AudioRecording, midi_pattern::MidiPatternPair,
-		sample::SamplePair,
+	arrangement::{
+		audio_recording::AudioRecording, midi_pattern::MidiPattern, midi_recording::MidiRecording,
+		sample::Sample,
 	},
+	arrangement_view::Message,
 	components::icon_button,
 	daw::{RECORDINGS_DIR, format_now},
 	icons::{keyboard_music, mic, square_arrow_right_enter},
@@ -88,7 +89,7 @@ impl Track {
 		}
 	}
 
-	pub fn audio_finalize(&mut self) -> Option<(BeatTime, SamplePair)> {
+	pub fn audio_finalize(&mut self) -> Option<(BeatTime, Sample)> {
 		if let Some(audio_consumer) = &self.audio_consumer
 			&& audio_consumer.is_abandoned()
 			&& audio_consumer.is_empty()
@@ -119,7 +120,7 @@ impl Track {
 			.recorded(actions, frames);
 	}
 
-	pub fn midi_finalize(&mut self, transport: &Transport) -> Option<(BeatRange, MidiPatternPair)> {
+	pub fn midi_finalize(&mut self, transport: &Transport) -> Option<(BeatRange, MidiPattern)> {
 		if let Some(midi_consumer) = &self.midi_consumer
 			&& midi_consumer.is_abandoned()
 			&& midi_consumer.is_empty()

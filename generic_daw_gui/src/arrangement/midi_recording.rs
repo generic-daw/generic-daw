@@ -1,4 +1,4 @@
-use crate::arrangement_view::midi_pattern::MidiPatternPair;
+use crate::arrangement::midi_pattern::MidiPattern;
 use generic_daw_core::{
 	MidiAction, MidiKey, MidiNote, MidiNoteId, TimedMidiAction, Transport,
 	time::{BeatRange, BeatTime},
@@ -56,7 +56,7 @@ impl MidiRecording {
 		}
 	}
 
-	pub fn finalize(mut self, transport: &Transport) -> (BeatRange, MidiPatternPair) {
+	pub fn finalize(mut self, transport: &Transport) -> (BeatRange, MidiPattern) {
 		for ((_, key), &(velocity, position)) in &self.playing {
 			self.notes.push(MidiNote {
 				id: MidiNoteId::unique(),
@@ -68,7 +68,7 @@ impl MidiRecording {
 
 		(
 			BeatRange::new(self.position, self.end(transport)),
-			MidiPatternPair::from_notes(self.notes, &self.name),
+			MidiPattern::from_notes(self.notes, &self.name),
 		)
 	}
 }

@@ -249,29 +249,16 @@ impl Track {
 				.unwrap()
 				.slip_to(pos, &state.transport),
 			NodeAction::InputSetChannels(input) => {
-				if (self.input.left != input.left || self.input.right != input.right)
-					&& self.audio_producer.is_some()
-				{
-					updates.push(Update::AudioRecordingInterrupted(self.channel.id()));
-				}
+				if state.transport.playing {
+					if (self.input.left != input.left || self.input.right != input.right)
+						&& self.audio_producer.is_some()
+					{
+						updates.push(Update::AudioRecordingInterrupted(self.channel.id()));
+					}
 
-				if self.input.midi != input.midi
-					&& let Some(producer) = &mut self.midi_producer
-				{
-					updates.push(Update::MidiRecordingInterrupted(self.channel.id()));
-
-					for (&(channel, key), &velocity) in &state.playing {
-						if input.midi & (1 << channel.as_int()) != 0
-							&& producer
-								.push(TimedMidiAction {
-									ts: state.transport.position.to_beat_time(&state.transport),
-									action: MidiAction::NoteOn(channel, key, velocity),
-								})
-								.is_err()
-						{
-							warn!("full ring buffer");
-							break;
-						}
+					if self.input.midi != input.midi && self.midi_producer.is_some() {
+						updates.push(Update::MidiRecordingInterrupted(self.channel.id()));
+						self.start_playback(state);
 					}
 				}
 
@@ -285,25 +272,34 @@ impl Track {
 			}
 			NodeAction::InputSetMidiRecording(producer) => {
 				self.midi_producer = producer;
-				if let Some(producer) = &mut self.midi_producer {
-					for (&(channel, key), &velocity) in &state.playing {
-						if self.input.midi & (1 << channel.as_int()) != 0
-							&& producer
-								.push(TimedMidiAction {
-									ts: state.transport.position.to_beat_time(&state.transport),
-									action: MidiAction::NoteOn(channel, key, velocity),
-								})
-								.is_err()
-						{
-							warn!("full ring buffer");
-							break;
-						}
+				if self.midi_producer.is_some() {
+					if state.transport.playing {
+						self.start_playback(state);
 					}
 				} else {
 					updates.push(Update::MidiRecordingInterrupted(self.channel.id()));
 				}
 			}
 			action => self.channel.apply(action, updates),
+		}
+	}
+
+	pub fn start_playback(&mut self, state: &State) {
+		if let Some(producer) = &mut self.midi_producer {
+			let ts = state.transport.position.to_beat_time(&state.transport);
+			for (&(channel, key), &velocity) in &state.playing {
+				if self.input.midi & (1 << channel.as_int()) != 0
+					&& producer
+						.push(TimedMidiAction {
+							ts,
+							action: MidiAction::NoteOn(channel, key, velocity),
+						})
+						.is_err()
+				{
+					warn!("full ring buffer");
+					break;
+				}
+			}
 		}
 	}
 

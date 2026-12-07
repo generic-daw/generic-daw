@@ -500,24 +500,24 @@ impl AudioThread {
 					let sample = self.state_mut().samples.insert(sample.id, sample);
 					debug_assert!(sample.is_none());
 				}
-				Message::SampleRemove(sample, boxed) => {
+				Message::SampleRemove(sample, uninit) => {
 					let sample = self.state_mut().samples.remove(&sample);
 					debug_assert!(sample.is_some());
 					if let Some(sample) = sample {
 						self.updates
-							.push(Update::Dealloc(Box::write(boxed, sample) as _));
+							.push(Update::Dealloc(Box::write(uninit, sample) as _));
 					}
 				}
 				Message::MidiPatternAdd(pattern) => {
 					let pattern = self.state_mut().midi_patterns.insert(pattern.id, pattern);
 					debug_assert!(pattern.is_none());
 				}
-				Message::MidiPatternRemove(pattern, boxed) => {
+				Message::MidiPatternRemove(pattern, uninit) => {
 					let pattern = self.state_mut().midi_patterns.remove(&pattern);
 					debug_assert!(pattern.is_some());
 					if let Some(pattern) = pattern {
 						self.updates
-							.push(Update::Dealloc(Box::write(boxed, pattern) as _));
+							.push(Update::Dealloc(Box::write(uninit, pattern) as _));
 					}
 				}
 				Message::NodeAdd(node) => {
@@ -526,12 +526,12 @@ impl AudioThread {
 					let node = self.audio_graph.insert(node);
 					debug_assert!(node.is_none());
 				}
-				Message::NodeRemove(node, boxed) => {
+				Message::NodeRemove(node, uninit) => {
 					let node = self.audio_graph.remove(node);
 					debug_assert!(node.is_some());
 					if let Some(node) = node {
 						self.updates
-							.push(Update::Dealloc(Box::write(boxed, node) as _));
+							.push(Update::Dealloc(Box::write(uninit, node) as _));
 					}
 				}
 				Message::NodeConnect(from, to) => {
@@ -549,14 +549,21 @@ impl AudioThread {
 				Message::Numerator(numerator) => self.transport_mut().numerator = numerator,
 				Message::TogglePlayback => {
 					self.transport_mut().playing.toggle();
-					let position = self.transport().position;
-					self.updates.push(Update::RecordingInterrupted(position));
+					if self.transport().playing {
+						self.audio_graph
+							.for_each_node_mut(|node, state, _, _| node.start_playback(state));
+					} else {
+						let position = self.transport().position;
+						self.updates.push(Update::RecordingInterrupted(position));
+					}
 				}
 				Message::ToggleMetronome => self.transport_mut().metronome.toggle(),
 				Message::Position(version, position) => {
 					self.transport_mut().version = version;
 					self.transport_mut().position = position;
-					self.updates.push(Update::RecordingInterrupted(position));
+					if self.transport().playing {
+						self.updates.push(Update::RecordingInterrupted(position));
+					}
 				}
 				Message::LoopRange(loop_range) => self.transport_mut().loop_range = loop_range,
 				Message::Reset => {

@@ -9,10 +9,14 @@ use crate::{
 	},
 	widget::LINE_HEIGHT,
 };
-use events::EventFlags;
 use fragile::Fragile;
-pub use generic_daw_core::clap_host::*;
-use generic_daw_core::{AudioThreadMessage, Event, Transport};
+use generic_daw_core::{
+	AudioThreadMessage, Event, Transport,
+	clap_host::{
+		ClapId, MainThreadMessage, ParamInfoFlags, Plugin, Preset, RenderMode, Size,
+		StateContextType, TimerId, events::EventFlags,
+	},
+};
 use generic_daw_widget::{context_menu::ContextMenu, knob::Knob};
 use iced::{
 	Center, Element, Fill, Font, Subscription, Task,
@@ -32,6 +36,8 @@ use std::{
 use utils::{NoClone, NoDebug, natural_cmp, unique_id};
 
 unique_id!(PluginId);
+
+pub use generic_daw_core::clap_host::AudioThread;
 
 #[derive(Clone, Debug)]
 pub enum Message {

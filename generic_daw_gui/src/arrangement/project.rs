@@ -1,10 +1,11 @@
 #![warn(clippy::iter_over_hash_type)]
 
 use crate::{
-	arrangement_view::{self, Arrangement, crc, midi_pattern::MidiPatternPair, sample::SamplePair},
+	arrangement::{Arrangement, crc, midi_pattern::MidiPattern, sample::Sample},
+	arrangement_view,
 	clap_host::ClapHost,
 	config::Config,
-	daw::{self, Project},
+	daw::{self, Feedback, Project},
 };
 use generic_daw_core::{
 	AudioClip, Channels, Clip, ClipId, MidiClip, MidiKey, MidiNote, MidiNoteId, NodeId, PanMode,
@@ -25,13 +26,6 @@ use std::{
 };
 use utils::{NoClone, NoDebug};
 use walkdir::{DirEntry, WalkDir};
-
-#[derive(Clone, Debug)]
-pub enum Feedback<T> {
-	Use(T),
-	Ignore,
-	Cancel,
-}
 
 impl Arrangement {
 	pub fn save(&self, clap_host: &mut ClapHost, view: proto::ViewState) -> Vec<u8> {
@@ -368,7 +362,7 @@ impl Arrangement {
 
 			std::thread::spawn(move || {
 				if let Some(path) = path
-					&& let Some(sample) = SamplePair::with_crc_and_len(sample.crc, sample.len, path)
+					&& let Some(sample) = Sample::with_crc_and_len(sample.crc, sample.len, path)
 				{
 					done.send((index, Feedback::Use(Ok(sample)))).unwrap();
 					return;
@@ -392,13 +386,13 @@ impl Arrangement {
 							_ = done.send((index, Feedback::Ignore));
 							return;
 						}
-						Ok(Feedback::Cancel) | Err(..) => {
+						Ok(Feedback::Cancel) | Err(_) => {
 							_ = done.send((index, Feedback::Cancel));
 							return;
 						}
 					};
 
-					if let Some(sample) = SamplePair::new(path) {
+					if let Some(sample) = Sample::new(path) {
 						done.send((index, Feedback::Use(Ok(sample)))).unwrap();
 						return;
 					}
@@ -412,7 +406,7 @@ impl Arrangement {
 		for (index, sample) in receiver {
 			match sample {
 				Feedback::Use(Ok(sample)) => {
-					let id = sample.gui.id;
+					let id = sample.id;
 					arrangement.add_sample(sample);
 					samples.insert(index, Feedback::Use(id));
 				}
@@ -441,8 +435,8 @@ impl Arrangement {
 				})
 				.collect();
 
-			let pattern = MidiPatternPair::from_notes(notes, &pattern.name);
-			let id = pattern.gui.id;
+			let pattern = MidiPattern::from_notes(notes, &pattern.name);
+			let id = pattern.id;
 			arrangement.add_midi_pattern(pattern);
 			midi_patterns.insert(index, id);
 		}
@@ -512,7 +506,7 @@ impl Arrangement {
 							ignored_plugins.insert(id.to_owned());
 							continue;
 						}
-						Ok(Feedback::Cancel) | Err(..) => return None,
+						Ok(Feedback::Cancel) | Err(_) => return None,
 					};
 				};
 

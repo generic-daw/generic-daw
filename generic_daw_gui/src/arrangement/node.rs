@@ -1,6 +1,8 @@
 use crate::{
-	arrangement_view::{Message, Tab, format_pan, plugin::Plugin},
+	arrangement::plugin::Plugin,
+	arrangement_view::{Message, format_pan},
 	components::menu_entry,
+	daw::Tab,
 	icons::{
 		arrow_up_down, between_horizontal_start, between_vertical_start,
 		chevrons_left_right_ellipsis, circle_ellipsis, copy, power, power_off, replace, rotate_ccw,

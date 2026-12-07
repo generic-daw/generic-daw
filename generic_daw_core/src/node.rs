@@ -74,6 +74,14 @@ impl Node {
 		};
 	}
 
+	pub fn start_playback(&mut self, state: &State) {
+		match self {
+			Self::Channel(..) => {}
+			Self::Track(node) => node.start_playback(state),
+			Self::None => unreachable!(),
+		}
+	}
+
 	pub fn collect_updates(&mut self, updates: &mut Vec<Update>) {
 		match self {
 			Self::Channel(node) => node.collect_updates(updates),

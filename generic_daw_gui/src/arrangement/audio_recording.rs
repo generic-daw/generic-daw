@@ -1,5 +1,5 @@
-use crate::{arrangement_view::sample::SamplePair, lod::LodsBuilder};
-use generic_daw_core::{Sample, SampleId, Transport, time::BeatTime};
+use crate::arrangement::sample::{LodsBuilder, Sample};
+use generic_daw_core::{SampleId, Transport, time::BeatTime};
 use hound::{WavSpec, WavWriter};
 use std::{
 	fs::File,
@@ -67,13 +67,13 @@ impl AudioRecording {
 		self.lods.update(&self.samples, start);
 	}
 
-	pub fn finalize(self) -> (BeatTime, SamplePair) {
+	pub fn finalize(self) -> (BeatTime, Sample) {
 		let sample_rate = NonZero::new(self.writer.spec().sample_rate).unwrap();
 		self.writer.0.finalize().unwrap();
 		(
 			self.position,
-			SamplePair::from_core_and_lods(
-				Sample {
+			Sample::from_core_and_lods(
+				generic_daw_core::Sample {
 					id: SampleId::unique(),
 					samples: NoDebug(self.samples.into()),
 					sample_rate,

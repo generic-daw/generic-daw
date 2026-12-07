@@ -19,21 +19,10 @@ pub struct MidiPattern {
 
 impl MidiPattern {
 	#[must_use]
-	pub fn from_notes(notes: &[MidiNote]) -> Self {
-		Self {
-			id: MidiPatternId::unique(),
-			notes: notes.iter().copied().map(|note| (note.id, note)).collect(),
-		}
-	}
-
-	#[must_use]
 	pub fn parse_midi(bytes: &[u8], transport: &Transport) -> Option<Vec<MidiNote>> {
+		#[repr(Rust, packed)]
 		#[derive(Clone, Copy, Default, Eq, PartialEq)]
-		enum Entry {
-			Some(u28, u7),
-			#[default]
-			None,
-		}
+		struct Entry(u28, u7);
 
 		let (header, tracks) = midly::parse(bytes).ok()?;
 
@@ -53,7 +42,7 @@ impl MidiPattern {
 		};
 
 		let mut notes = Vec::new();
-		let mut playing = [[Entry::None; 128]; 16];
+		let mut playing = [[None; 128]; 16];
 
 		let mut time = u28::new(0);
 		for track in tracks {
@@ -68,22 +57,17 @@ impl MidiPattern {
 						message: MidiMessage::NoteOn { key, vel },
 						channel,
 					} if vel != 0 => {
-						let entry =
-							&mut playing[usize::from(channel.as_int())][usize::from(key.as_int())];
-
-						if *entry == Entry::None {
-							*entry = Entry::Some(time, vel);
-						}
+						playing[usize::from(channel.as_int())][usize::from(key.as_int())]
+							.get_or_insert(Entry(time, vel));
 					}
 					TrackEventKind::Midi {
 						message: MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. },
 						channel,
 					} => {
-						let entry =
-							&mut playing[usize::from(channel.as_int())][usize::from(key.as_int())];
-
-						if let Entry::Some(start, vel) = std::mem::take(entry) {
-							let note = MidiNote {
+						if let Some(Entry(start, vel)) =
+							playing[usize::from(channel.as_int())][usize::from(key.as_int())].take()
+						{
+							notes.push(MidiNote {
 								key: MidiKey(key.as_int()),
 								velocity: f32::from(vel.as_int()) / 127.0,
 								position: BeatRange::new(
@@ -91,9 +75,7 @@ impl MidiPattern {
 									midi_tick_to_musical_time(time.as_int()),
 								),
 								id: MidiNoteId::unique(),
-							};
-
-							notes.push(note);
+							});
 						}
 					}
 					_ => {}
@@ -104,7 +86,7 @@ impl MidiPattern {
 				.iter_mut()
 				.flat_map(|playing| playing.iter_mut().zip(0..))
 			{
-				if let Entry::Some(start, vel) = std::mem::take(entry) {
+				if let Some(Entry(start, vel)) = std::mem::take(entry) {
 					notes.push(MidiNote {
 						key: MidiKey(key),
 						velocity: f32::from(vel.as_int()) / 127.0,

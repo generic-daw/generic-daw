@@ -1,5 +1,6 @@
 use crate::{
-	arrangement_view::{self, Arrangement, ArrangementView, Feedback},
+	arrangement::Arrangement,
+	arrangement_view::{self, ArrangementView},
 	clap_host::{self, ClapHost, PluginId},
 	components::{menu_entry, number_input},
 	config::Config,
@@ -21,7 +22,7 @@ use generic_daw_core::{
 	AudioThread, BpmTapper, NodeId, PullSlot, build_streams,
 	clap_host::{
 		ClapId, DEFAULT_CLAP_PATHS, MainThreadMessage, Plugin, PluginDescriptor, RenderMode,
-		StateContextType,
+		StateContextType, find_plugin_paths,
 	},
 };
 use generic_daw_project::proto;
@@ -222,6 +223,13 @@ pub enum Message {
 }
 
 const _: () = assert!(size_of::<Message>() == 64);
+
+#[derive(Clone, Debug)]
+pub enum Feedback<T> {
+	Use(T),
+	Ignore,
+	Cancel,
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Tab {
@@ -743,14 +751,10 @@ impl Daw {
 				}
 			}
 			Message::CantFindPlugin(name, NoClone(sender)) => {
-				if self.progress.is_some() {
-					self.missing_plugins.push((name, sender));
-				}
+				self.missing_plugins.push((name, sender));
 			}
 			Message::CantFindSample(name, NoClone(sender)) => {
-				if self.progress.is_some() {
-					self.missing_samples.push((name, sender));
-				}
+				self.missing_samples.push((name, sender));
 			}
 			Message::FindPlugin(index, response) => {
 				self.missing_plugins.remove(index).1.send(response).unwrap();
@@ -862,10 +866,9 @@ impl Daw {
 
 				return Task::batch([
 					Task::future(unblock(move || {
-						let plugin_paths = clap_host::find_plugin_paths(
-							DEFAULT_CLAP_PATHS.iter().chain(&clap_paths),
-						)
-						.collect::<Box<_>>();
+						let plugin_paths =
+							find_plugin_paths(DEFAULT_CLAP_PATHS.iter().chain(&clap_paths))
+								.collect::<Box<_>>();
 
 						let len = plugin_paths.len();
 						for (i, path) in plugin_paths.into_iter().enumerate() {

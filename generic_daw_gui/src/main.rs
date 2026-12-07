@@ -8,6 +8,7 @@ use state::State;
 use std::{backtrace::Backtrace, fs::File, io::Write as _, sync::Arc};
 
 mod action;
+mod arrangement;
 mod arrangement_view;
 mod clap_host;
 mod components;
@@ -16,7 +17,6 @@ mod config_view;
 mod daw;
 mod file_tree;
 mod icons;
-mod lod;
 mod operation;
 mod plugin_picker;
 mod state;

@@ -1,19 +1,11 @@
 use crate::{
-	arrangement_view::{
-		self,
-		audio_recording::AudioRecording,
-		channel::Channel,
-		midi_pattern::{MidiPattern, MidiPatternPair},
-		node::{Node, NodeType},
-		plugin::{Plugin, PluginPair},
-		poll_consumer,
-		sample::{Sample, SamplePair},
-		track::Track,
-	},
+	arrangement_view,
 	clap_host::{self, PluginId},
 	config::Config,
 	daw::{self, FREEZES_DIR, format_now},
 };
+use audio_recording::AudioRecording;
+use channel::Channel;
 use generic_daw_core::{
 	AudioClip, AudioPreview, AudioProcessor, AudioThread, Batch, Channels, Clip, ClipId, Message,
 	MidiClip, MidiKey, MidiNote, MidiNoteId, MidiPatternAction, MidiPatternId, NodeAction, NodeId,
@@ -23,21 +15,37 @@ use generic_daw_core::{
 	time::{BeatRange, BeatTime, SecondsTime},
 };
 use hound::{WavSpec, WavWriter};
-use iced::Task;
+use iced::{Task, futures::SinkExt as _, stream};
 use log::warn;
-use rtrb::{Producer, PushError, RingBuffer};
-use smol::unblock;
+use midi_pattern::MidiPattern;
+use node::{Node, NodeType};
+use plugin::{Plugin, PluginPair};
+use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use sample::Sample;
+use smol::{Timer, stream::Stream, unblock};
 use std::{
 	cell::LazyCell,
 	collections::{BTreeMap, HashMap, VecDeque},
 	fs::File,
-	io::BufWriter,
+	io::{self, BufWriter, Read},
 	mem::MaybeUninit,
 	num::NonZero,
 	path::Path,
 	sync::{Arc, LazyLock},
+	time::Duration,
 };
+use track::Track;
 use utils::{NoClone, ShiftMoveExt as _, boxed_slice, sanitize_filename_chars};
+
+pub mod audio_recording;
+pub mod channel;
+pub mod midi_pattern;
+pub mod midi_recording;
+pub mod node;
+pub mod plugin;
+pub mod project;
+pub mod sample;
+pub mod track;
 
 static HOST: LazyLock<HostInfo> = LazyLock::new(|| {
 	HostInfo::new_from_cstring(
@@ -270,7 +278,7 @@ impl Arrangement {
 			}
 
 			if let Some((pos, sample)) = self.tracks[track].audio_finalize() {
-				let id = sample.core.id;
+				let id = sample.id;
 				self.add_sample(sample);
 				self.add_audio_clip_from_sample(track, pos, id);
 			}
@@ -286,7 +294,7 @@ impl Arrangement {
 			}
 
 			if let Some((pos, pattern)) = self.tracks[track].midi_finalize(&self.transport) {
-				let id = pattern.core.id;
+				let id = pattern.id;
 				self.add_midi_pattern(pattern);
 				let mut clip = MidiClip::new(id);
 				clip.position.move_to(pos.start());
@@ -1018,14 +1026,28 @@ impl Arrangement {
 		}
 	}
 
-	pub fn add_sample(&mut self, sample: SamplePair) {
-		self.samples.insert(sample.gui.id, sample.gui);
-		self.send(Message::SampleAdd(sample.core));
+	pub fn add_sample(&mut self, sample: Sample) {
+		let core = generic_daw_core::Sample {
+			id: sample.id,
+			samples: sample.samples.clone(),
+			sample_rate: sample.sample_rate,
+		};
+		self.samples.insert(sample.id, sample);
+		self.send(Message::SampleAdd(core));
 	}
 
-	pub fn add_midi_pattern(&mut self, pattern: MidiPatternPair) {
-		self.midi_patterns.insert(pattern.gui.id, pattern.gui);
-		self.send(Message::MidiPatternAdd(pattern.core));
+	pub fn add_midi_pattern(&mut self, pattern: MidiPattern) {
+		let core = generic_daw_core::MidiPattern {
+			id: pattern.id,
+			notes: pattern
+				.notes
+				.iter()
+				.copied()
+				.map(|note| (note.id, note))
+				.collect(),
+		};
+		self.midi_patterns.insert(pattern.id, pattern);
+		self.send(Message::MidiPatternAdd(core));
 	}
 
 	pub fn add_audio_clip_from_sample(
@@ -1495,4 +1517,50 @@ impl Arrangement {
 			.chain(Task::done(daw::Message::RenderedFile)),
 		])
 	}
+}
+
+fn crc(mut r: impl Read) -> io::Result<u32> {
+	#[repr(align(8))]
+	struct Aligned([u8; 4096]);
+	let Aligned(buf) = &mut Aligned([0; 4096]);
+
+	let mut crc = 0;
+	let mut len;
+
+	while {
+		len = r.read(buf)?;
+		len != 0
+	} {
+		crc = crc32c::crc32c_append(crc, &buf[..len]);
+	}
+
+	Ok(crc)
+}
+
+fn backoff(chunk_size: usize) -> impl FnMut(usize) -> Timer {
+	let min = 32.0 / 192_000.0;
+	let max = 2048.0 / 44_100.0;
+	let mut backoff = min;
+	move |count: usize| {
+		let divisor = (count as f32 / chunk_size as f32).max(0.5);
+		backoff = ((backoff + backoff / divisor) / 2.0).clamp(min, max);
+		Timer::after(Duration::from_secs_f32(backoff))
+	}
+}
+
+fn poll_consumer<T>(mut consumer: Consumer<T>) -> impl Stream<Item = T> {
+	let mut backoff = backoff(1);
+	stream::channel(consumer.buffer().capacity(), async move |mut sender| {
+		loop {
+			let mut count = 0;
+			while let Ok(t) = consumer.pop() {
+				count += 1;
+				sender.send(t).await.unwrap();
+			}
+			if consumer.is_abandoned() {
+				return;
+			}
+			backoff(count).await;
+		}
+	})
 }
