@@ -75,12 +75,11 @@ impl Grid {
 				<< (size - f32::from(transport.numerator.get()).log2()).ceil() as u8
 		} else if self.triplets {
 			let size = size - f32::log2(2.0 / 3.0);
-			(if size > 0.0 {
-				BeatTime::BEAT << size.ceil() as u8
+			if size > 0.0 {
+				(BeatTime::BEAT * 2 / 3) << size.ceil() as u8
 			} else {
-				BeatTime::BEAT >> -size.max(-9.0) as u8
-			}) * 2
-				/ 3
+				(BeatTime::BEAT * 2 / 3) >> -size.max(-9.0) as u8
+			}
 		} else {
 			BeatTime::BEAT >> -size.max(-9.0) as u8
 		}

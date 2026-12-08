@@ -746,7 +746,11 @@ impl<'a, Message> Seeker<'a, Message> {
 		}
 
 		while beat <= end_beat {
-			let color = if match snap_step.cmp(&BeatTime::BEAT) {
+			let color = if match snap_step.cmp(&if self.grid.triplets {
+				BeatTime::BEAT * 4 / 3
+			} else {
+				BeatTime::BEAT
+			}) {
 				Ordering::Less => beat.tick() == 0,
 				Ordering::Equal => beat.beat_in_bar(self.transport) == 0,
 				Ordering::Greater => beat
