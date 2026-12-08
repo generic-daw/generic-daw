@@ -40,7 +40,7 @@ smol = "2.0.2"
 sweeten = { git = "https://github.com/edwloef/sweeten.git", branch = "generic-daw" }
 toml = "1.2.3"
 unicode-segmentation = "1.13.3"
-walkdir = "2.5.1"
+walkdir = "3.0.0"
 
 [build-dependencies]
 font-subset = "0.1.0"

@@ -84,7 +84,7 @@ impl Preset {
 						WalkDir::new(path)
 							.follow_links(true)
 							.into_iter()
-							.filter_map(Result::ok)
+							.flatten()
 							.filter(|dir_entry| dir_entry.file_type().is_file())
 							.map(DirEntry::into_path)
 							.filter(|path| {

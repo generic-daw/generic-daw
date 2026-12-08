@@ -32,4 +32,4 @@ clack-extensions = { git = "https://github.com/edwloef/clack.git", branch = "gen
 clack-host = { git = "https://github.com/edwloef/clack.git", branch = "generic-daw" }
 log = "0.4.35"
 raw-window-handle = "0.6.2"
-walkdir = "2.5.1"
+walkdir = "3.0.0"
