@@ -360,7 +360,7 @@ impl<'a, Message: 'a> Widget<Message, Theme, Renderer> for PianoRoll<'a, Message
 	) {
 		let state = self.state.borrow();
 
-		for key in (0..127).map(MidiKey) {
+		for key in (0..128).map(MidiKey) {
 			let Some(bounds) = Rectangle::new(
 				layout.bounds().position() + Vector::new(0.0, key_to_px(key, state.scale)),
 				Size::new(f32::INFINITY, 1.0),
@@ -382,12 +382,13 @@ impl<'a, Message: 'a> Widget<Message, Theme, Renderer> for PianoRoll<'a, Message
 		let active = &mut Vec::<(usize, _)>::new();
 
 		(0..128)
+			.map(MidiKey)
 			.map(|note| {
 				self.notes
 					.iter()
 					.enumerate()
 					.zip(layout.children())
-					.filter_map(move |((i, n), l)| (n.note.key.0 == note).then_some((i, l)))
+					.filter_map(move |((i, n), l)| (n.note.key == note).then_some((i, l)))
 			})
 			.for_each(|children| {
 				active.clear();

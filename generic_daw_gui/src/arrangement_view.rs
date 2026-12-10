@@ -514,9 +514,7 @@ impl ArrangementView {
 					&& index != target_index
 				{
 					self.arrangement.move_track(index, target_index);
-					self.update_selection(|c| {
-						Some(update_selection_move_track(c, index, target_index))
-					});
+					self.update_selection(|c| update_selection_move_track(c, index, target_index));
 				}
 			}
 			Message::TrackDuplicate(node) => {
@@ -552,7 +550,7 @@ impl ArrangementView {
 				let track = self.arrangement.track_of(node).unwrap() + 1;
 				let track_id = self.arrangement.insert_track(track);
 
-				self.update_selection(|c| Some(update_selection_insert_track(c, track)));
+				self.update_selection(|c| update_selection_insert_track(c, track));
 
 				let clip = self.arrangement.add_audio_clip_from_sample(track, pos, id);
 				self.playlist.get_mut().primary.insert((track, clip));
@@ -1150,9 +1148,7 @@ impl ArrangementView {
 					let new_clip = self.arrangement.clip_switch_track(track, clip, new_track);
 
 					self.update_selection(|c| {
-						Some(update_selection_move_clip(
-							c, track, clip, new_track, new_clip,
-						))
+						update_selection_move_clip(c, track, clip, new_track, new_clip)
 					});
 				}
 			}
@@ -2675,12 +2671,23 @@ impl ArrangementView {
 		};
 	}
 
-	fn update_selection(&mut self, mut f: impl FnMut((usize, usize)) -> Option<(usize, usize)>) {
-		self.midi_clip = self.midi_clip.and_then(&mut f);
+	fn update_selection<T: Into<Option<(usize, usize)>>>(
+		&mut self,
+		mut f: impl FnMut((usize, usize)) -> T,
+	) {
+		self.midi_clip = self.midi_clip.and_then(|midi_clip| f(midi_clip).into());
 
 		let playlist = self.playlist.get_mut();
-		playlist.primary = playlist.primary.drain().filter_map(&mut f).collect();
-		playlist.secondary = playlist.secondary.drain().filter_map(&mut f).collect();
+		playlist.primary = playlist
+			.primary
+			.drain()
+			.filter_map(|primary| f(primary).into())
+			.collect();
+		playlist.secondary = playlist
+			.secondary
+			.drain()
+			.filter_map(|secondary| f(secondary).into())
+			.collect();
 	}
 }
 

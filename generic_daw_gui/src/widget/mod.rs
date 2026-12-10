@@ -3,7 +3,7 @@ use generic_daw_core::{
 	time::{BeatRange, BeatTime, SecondsTime},
 };
 use iced::Vector;
-use std::ops::{Add, Neg};
+use std::ops::Add;
 
 pub mod clip;
 pub mod note;
@@ -85,17 +85,6 @@ impl Add<Delta<Self>> for MidiKey {
 		match rhs {
 			Delta::Positive(diff) => Self((self.0 + diff.0).min(127)),
 			Delta::Negative(diff) => Self(self.0.saturating_sub(diff.0)),
-		}
-	}
-}
-
-impl<T> Neg for Delta<T> {
-	type Output = Self;
-
-	fn neg(self) -> Self::Output {
-		match self {
-			Self::Positive(diff) => Self::Negative(diff),
-			Self::Negative(diff) => Self::Positive(diff),
 		}
 	}
 }

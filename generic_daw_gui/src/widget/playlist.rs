@@ -470,13 +470,13 @@ impl<'a, Message: 'a> Widget<Message, Theme, Renderer> for Playlist<'a, Message>
 
 					if abs_diff != BeatTime::ZERO {
 						let delta = if new_time > time {
-							Delta::Positive
-						} else {
 							Delta::Negative
+						} else {
+							Delta::Positive
 						}(abs_diff);
 
 						state.status = Status::FadingEndLen(time + delta);
-						shell.publish((self.action)(Action::FadeEndLen(-delta)));
+						shell.publish((self.action)(Action::FadeEndLen(delta)));
 						shell.capture_event();
 					}
 				}
@@ -520,13 +520,13 @@ impl<'a, Message: 'a> Widget<Message, Theme, Renderer> for Playlist<'a, Message>
 
 					if abs_diff != BeatTime::ZERO {
 						let delta = if new_time > time {
-							Delta::Positive
-						} else {
 							Delta::Negative
+						} else {
+							Delta::Positive
 						}(abs_diff);
 
 						state.status = Status::DraggingSlip(time + delta);
-						shell.publish((self.action)(Action::DragSlip(-delta)));
+						shell.publish((self.action)(Action::DragSlip(delta)));
 						shell.capture_event();
 					}
 				}
