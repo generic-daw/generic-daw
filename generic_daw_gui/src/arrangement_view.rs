@@ -1131,6 +1131,31 @@ impl ArrangementView {
 				}
 			}
 			playlist::Action::Drag(track_diff, pos_diff) => {
+				let track_diff = match track_diff {
+					Delta::Positive(0) | Delta::Negative(0) => track_diff,
+					Delta::Negative(n) => Delta::Negative(
+						n.min(primary.iter().map(|&(t, _)| t).min().unwrap_or_default()),
+					),
+					Delta::Positive(n) => Delta::Positive(n.min(
+						self.arrangement.tracks().len()
+							- primary.iter().map(|&(t, _)| t).max().unwrap_or_default()
+							- 1,
+					)),
+				};
+
+				let pos_diff = match pos_diff {
+					Delta::Positive(..) | Delta::Negative(BeatTime::ZERO) => pos_diff,
+					Delta::Negative(n) => Delta::Negative(
+						n.min(
+							primary
+								.iter()
+								.map(|&(t, c)| self.arrangement.tracks()[t].clips[c].start())
+								.min()
+								.unwrap_or_default(),
+						),
+					),
+				};
+
 				let mut sorted = primary.iter().copied().collect::<Vec<_>>();
 				match track_diff {
 					Delta::Positive(0) | Delta::Negative(0) => {}
@@ -1144,11 +1169,12 @@ impl ArrangementView {
 					let pos = self.arrangement.tracks()[track].clips[clip].start();
 					self.arrangement.clip_move_to(track, clip, pos + pos_diff);
 
-					let new_track = (track + track_diff).min(self.arrangement.tracks().len() - 1);
-					let new_clip = self.arrangement.clip_switch_track(track, clip, new_track);
+					let new_clip =
+						self.arrangement
+							.clip_switch_track(track, clip, track + track_diff);
 
 					self.update_selection(|c| {
-						update_selection_move_clip(c, track, clip, new_track, new_clip)
+						update_selection_move_clip(c, track, clip, track + track_diff, new_clip)
 					});
 				}
 			}
@@ -1400,6 +1426,50 @@ impl ArrangementView {
 				}
 			}
 			piano_roll::Action::Drag(key_diff, pos_diff) => {
+				let key_diff = match key_diff {
+					Delta::Positive(MidiKey(0)) | Delta::Negative(MidiKey(0)) => key_diff,
+					Delta::Negative(n) => Delta::Negative(
+						n.min(MidiKey(
+							primary
+								.iter()
+								.map(|&n| {
+									self.arrangement.midi_patterns()[&clip.pattern].notes[n].key
+								})
+								.min()
+								.map_or_default(|key| key.0),
+						)),
+					),
+					Delta::Positive(n) => Delta::Positive(
+						n.min(MidiKey(
+							128 - primary
+								.iter()
+								.map(|&n| {
+									self.arrangement.midi_patterns()[&clip.pattern].notes[n].key
+								})
+								.max()
+								.map_or_default(|key| key.0)
+								- 1,
+						)),
+					),
+				};
+
+				let pos_diff = match pos_diff {
+					Delta::Positive(..) | Delta::Negative(BeatTime::ZERO) => pos_diff,
+					Delta::Negative(n) => Delta::Negative(
+						n.min(
+							primary
+								.iter()
+								.map(|&n| {
+									self.arrangement.midi_patterns()[&clip.pattern].notes[n]
+										.position
+										.start()
+								})
+								.min()
+								.unwrap_or_default(),
+						),
+					),
+				};
+
 				for &note in &*primary {
 					let pos = self.arrangement.midi_patterns()[&clip.pattern].notes[note]
 						.position
