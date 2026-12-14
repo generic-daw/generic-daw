@@ -25,7 +25,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
       - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo hack check --workspace
   clippy:
@@ -45,7 +45,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
       - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo clippy -- -D warnings
   build:
@@ -67,7 +67,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
       - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && unzip asiosdk.zip
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
       - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
       - run: cargo build --release
       - uses: actions/upload-artifact@v7
