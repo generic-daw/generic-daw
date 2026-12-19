@@ -46,7 +46,7 @@ impl WorkList for ! {
 	type Inject = Self;
 
 	fn next_item(&self) -> Option<Self::Item> {
-		match *self {}
+		*self
 	}
 
 	fn do_work(
@@ -55,7 +55,7 @@ impl WorkList for ! {
 		_scratch: &mut Self::Scratch,
 		_injector: &Injector<Self::Inject>,
 	) -> Option<Self::Item> {
-		match *self {}
+		*self
 	}
 }
 
