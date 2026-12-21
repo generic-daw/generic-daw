@@ -8,10 +8,8 @@ pub fn sanitize_filename_chars(input: &str) -> String {
 					c,
 					'<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '\0'..='\x1f'
 				)
-			} else if cfg!(unix) {
-				matches!(c, '\0' | '/')
 			} else {
-				false
+				cfg!(unix) && matches!(c, '\0' | '/')
 			} {
 				'_'
 			} else {
