@@ -3,7 +3,7 @@ use dsp::DelayLine;
 use std::{
 	collections::{HashMap, HashSet},
 	num::NonZero,
-	sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard, atomic::AtomicUsize},
+	sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, SyncView, atomic::AtomicUsize},
 };
 use utils::{NoDebug, boxed_slice};
 
@@ -26,62 +26,52 @@ impl<Node: NodeImpl> Default for Incoming<Node> {
 
 #[derive(Debug)]
 pub struct Entry<Node: NodeImpl> {
-	node: Mutex<Node>,
-	buffers: RwLock<Buffers<Node>>,
+	node: RwLock<Data<Node>>,
 	pub indegree: AtomicUsize,
-	pub latency: AtomicUsize,
 }
 
 #[derive(Debug)]
-pub struct Buffers<Node: NodeImpl> {
+pub struct Data<Node: NodeImpl> {
+	pub node: SyncView<Node>,
 	pub incoming: HashMap<NodeId, Incoming<Node>>,
 	pub outgoing: HashSet<NodeId>,
 	pub audio: NoDebug<Box<[[f32; 2]]>>,
 	pub events: Vec<Node::Event>,
+	pub latency: usize,
 }
 
 impl<Node: NodeImpl> Entry<Node> {
 	pub fn new(node: Node, max_frames: NonZero<u32>) -> Self {
 		Self {
-			node: Mutex::new(node),
-			buffers: RwLock::new(Buffers {
+			node: RwLock::new(Data {
+				node: SyncView::new(node),
 				incoming: HashMap::new(),
 				outgoing: HashSet::new(),
 				audio: boxed_slice![[0.0; 2]; max_frames.get() as usize].into(),
 				events: Vec::new(),
+				latency: 0,
 			}),
 			indegree: AtomicUsize::new(0),
-			latency: AtomicUsize::new(0),
 		}
 	}
 
 	pub fn change_max_frames(&mut self, max_frames: NonZero<u32>) {
-		self.buffers().audio = boxed_slice![[0.0; 2]; max_frames.get() as usize].into();
+		self.get_mut().audio = boxed_slice![[0.0; 2]; max_frames.get() as usize].into();
 	}
 
 	pub fn into_node(self) -> Node {
-		self.node.into_inner().unwrap()
+		self.node.into_inner().unwrap().node.into_inner()
 	}
 
-	pub fn node(&mut self) -> &mut Node {
+	pub fn get_mut(&mut self) -> &mut Data<Node> {
 		self.node.get_mut().unwrap()
 	}
 
-	pub fn node_uncontended(&self) -> MutexGuard<'_, Node> {
-		self.node.try_lock().expect("this is always uncontended")
+	pub fn read_uncontended(&self) -> RwLockReadGuard<'_, Data<Node>> {
+		self.node.try_read().expect("this is always uncontended")
 	}
 
-	pub fn buffers(&mut self) -> &mut Buffers<Node> {
-		self.buffers.get_mut().unwrap()
-	}
-
-	pub fn read_buffers_uncontended(&self) -> RwLockReadGuard<'_, Buffers<Node>> {
-		self.buffers.try_read().expect("this is always uncontended")
-	}
-
-	pub fn write_buffers_uncontended(&self) -> RwLockWriteGuard<'_, Buffers<Node>> {
-		self.buffers
-			.try_write()
-			.expect("this is always uncontended")
+	pub fn write_uncontended(&self) -> RwLockWriteGuard<'_, Data<Node>> {
+		self.node.try_write().expect("this is always uncontended")
 	}
 }

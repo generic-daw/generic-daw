@@ -69,7 +69,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		self.curr_len = len;
 
 		for (&id, entry) in &mut self.graph {
-			*entry.indegree.get_mut() = entry.buffers().incoming.len();
+			*entry.indegree.get_mut() = entry.get_mut().incoming.len();
 			if *entry.indegree.get_mut() == 0 {
 				self.queue.push_mut(id).unwrap();
 			}
@@ -95,10 +95,9 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		audio: &mut [[f32; 2]],
 	) {
 		fn visit<Node: NodeImpl>(this: &AudioGraph<Node>, entry: &Entry<Node>) {
-			let buffers = entry.read_buffers_uncontended();
-			if entry.indegree.swap(buffers.incoming.len(), Relaxed) == usize::MAX {
-				buffers
-					.incoming
+			let node = entry.read_uncontended();
+			if entry.indegree.swap(node.incoming.len(), Relaxed) == usize::MAX {
+				node.incoming
 					.keys()
 					.map(|node| &this.graph[node])
 					.for_each(|dep| visit(this, dep));
@@ -129,7 +128,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 
 		self.needs_reset = false;
 
-		audio.copy_from_slice(&self.entry_mut(node).buffers().audio[..audio.len()]);
+		audio.copy_from_slice(&self.entry_mut(node).get_mut().audio[..audio.len()]);
 	}
 
 	#[expect(clippy::significant_drop_tightening)]
@@ -141,17 +140,15 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 	) -> Option<NodeId> {
 		debug_assert_eq!(entry.indegree.load(Relaxed), 0);
 
-		let mut node = entry.node_uncontended();
-
-		let mut buffers_lock = entry.write_buffers_uncontended();
-		let buffers = &mut *buffers_lock;
+		let mut lock = entry.write_uncontended();
+		let node = &mut *lock;
 
 		if self.needs_reset {
-			node.reset();
+			node.node.as_mut().reset();
 
 			for Incoming {
 				delay_line, events, ..
-			} in buffers.incoming.values_mut()
+			} in node.incoming.values_mut()
 			{
 				delay_line.reset();
 				events.clear();
@@ -159,12 +156,12 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		}
 
 		let mut buffers_init = false;
-		buffers.events.clear();
+		node.events.clear();
 
-		let max_latency = buffers
+		let max_latency = node
 			.incoming
 			.keys()
-			.map(|node| self.graph[node].latency.load(Relaxed))
+			.map(|node| self.graph[node].read_uncontended().latency)
 			.max()
 			.unwrap_or_default();
 
@@ -175,18 +172,18 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 				events,
 				mix,
 			},
-		) in &mut buffers.incoming
+		) in &mut node.incoming
 		{
 			let dep_entry = &self.graph[dep];
-			let dep_buffers = dep_entry.read_buffers_uncontended();
-			let latency_diff = max_latency - dep_entry.latency.load(Relaxed);
+			let dep_node = dep_entry.read_uncontended();
+			let latency_diff = max_latency - dep_node.latency;
 			delay_line.resize(latency_diff);
 
 			let audio = if latency_diff == 0 {
-				&dep_buffers.audio[..self.curr_len]
+				&dep_node.audio[..self.curr_len]
 			} else {
 				let audio = Node::get_scratch_audio(scratch);
-				audio[..self.curr_len].copy_from_slice(&dep_buffers.audio[..self.curr_len]);
+				audio[..self.curr_len].copy_from_slice(&dep_node.audio[..self.curr_len]);
 				delay_line.advance_mut(&mut audio[..self.curr_len]);
 				&audio[..self.curr_len]
 			};
@@ -194,7 +191,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 			let iter = audio
 				.as_flattened()
 				.iter()
-				.zip(buffers.audio[..self.curr_len].as_flattened_mut());
+				.zip(node.audio[..self.curr_len].as_flattened_mut());
 
 			if buffers_init {
 				iter.for_each(|(&sample, buf)| *buf += *mix * sample);
@@ -204,13 +201,13 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 			}
 
 			events.extend(
-				dep_buffers
+				dep_node
 					.events
 					.iter()
 					.map(|e| e.at(e.time() + latency_diff)),
 			);
 
-			buffers.events.extend(events.extract_if(.., |e| {
+			node.events.extend(events.extract_if(.., |e| {
 				e.time()
 					.checked_sub(self.curr_len)
 					.map(|time| *e = e.at(time))
@@ -219,25 +216,20 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		}
 
 		if !buffers_init {
-			buffers.audio[..self.curr_len].fill([0.0; 2]);
+			node.audio[..self.curr_len].fill([0.0; 2]);
 		}
 
-		entry.latency.store(
-			node.process(
-				&self.state,
-				&mut buffers.audio[..self.curr_len],
-				&mut buffers.events,
-				scratch,
-				injector,
-			) + max_latency,
-			Relaxed,
-		);
+		node.latency = node.node.as_mut().process(
+			&self.state,
+			&mut node.audio[..self.curr_len],
+			&mut node.events,
+			scratch,
+			injector,
+		) + max_latency;
 
-		drop(node);
+		let lock = RwLockWriteGuard::downgrade(lock);
 
-		let buffers_lock = RwLockWriteGuard::downgrade(buffers_lock);
-
-		let mut iter = buffers_lock
+		let mut iter = lock
 			.outgoing
 			.iter()
 			.copied()
@@ -274,9 +266,8 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		f: impl FnOnce(&Node, &Node::State, &[[f32; 2]], &[Node::Event]) -> T,
 	) -> T {
 		let entry = self.graph.get_mut(&node).unwrap();
-		let node = &*entry.node_uncontended();
-		let buffers = &*entry.read_buffers_uncontended();
-		f(node, &self.state, &buffers.audio, &buffers.events)
+		let node = &mut *entry.get_mut();
+		f(node.node.as_mut(), &self.state, &node.audio, &node.events)
 	}
 
 	pub fn for_node_mut<T>(
@@ -285,13 +276,12 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		f: impl FnOnce(&mut Node, &mut Node::State, &mut [[f32; 2]], &mut [Node::Event]) -> T,
 	) -> T {
 		let entry = self.graph.get_mut(&node).unwrap();
-		let node = &mut *entry.node_uncontended();
-		let buffers = &mut *entry.write_buffers_uncontended();
+		let node = &mut *entry.get_mut();
 		f(
-			node,
+			node.node.as_mut(),
 			&mut self.state,
-			&mut buffers.audio,
-			&mut buffers.events,
+			&mut node.audio,
+			&mut node.events,
 		)
 	}
 
@@ -300,9 +290,8 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		mut f: impl FnMut(&Node, &Node::State, &[[f32; 2]], &[Node::Event]),
 	) {
 		for entry in self.graph.values_mut() {
-			let node = &*entry.node_uncontended();
-			let buffers = &*entry.read_buffers_uncontended();
-			f(node, &self.state, &buffers.audio, &buffers.events);
+			let node = &mut *entry.get_mut();
+			f(node.node.as_mut(), &self.state, &node.audio, &node.events);
 		}
 	}
 
@@ -311,19 +300,18 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		mut f: impl FnMut(&mut Node, &mut Node::State, &mut [[f32; 2]], &mut [Node::Event]),
 	) {
 		for entry in self.graph.values_mut() {
-			let node = &mut *entry.node_uncontended();
-			let buffers = &mut *entry.write_buffers_uncontended();
+			let node = &mut *entry.get_mut();
 			f(
-				node,
+				node.node.as_mut(),
 				&mut self.state,
-				&mut buffers.audio,
-				&mut buffers.events,
+				&mut node.audio,
+				&mut node.events,
 			);
 		}
 	}
 
-	pub fn latency(&self, node: NodeId) -> usize {
-		self.graph[&node].latency.load(Relaxed)
+	pub fn latency(&mut self, node: NodeId) -> usize {
+		self.entry_mut(node).get_mut().latency
 	}
 
 	pub fn connect(&mut self, from: NodeId, to: NodeId) -> bool {
@@ -331,18 +319,18 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 			return false;
 		}
 
-		if !self.entry_mut(from).buffers().outgoing.insert(to) {
+		if !self.entry_mut(from).get_mut().outgoing.insert(to) {
 			return true;
 		}
 
 		self.entry_mut(to)
-			.buffers()
+			.get_mut()
 			.incoming
 			.insert(from, Incoming::default());
 
 		if self.has_cycle() {
-			self.entry_mut(from).buffers().outgoing.remove(&to);
-			self.entry_mut(to).buffers().incoming.remove(&from);
+			self.entry_mut(from).get_mut().outgoing.remove(&to);
+			self.entry_mut(to).get_mut().incoming.remove(&from);
 			return false;
 		}
 
@@ -351,7 +339,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 
 	pub fn set_mix(&mut self, from: NodeId, to: NodeId, mix: f32) {
 		self.entry_mut(to)
-			.buffers()
+			.get_mut()
 			.incoming
 			.get_mut(&from)
 			.unwrap()
@@ -359,15 +347,16 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 	}
 
 	pub fn disconnect(&mut self, from: NodeId, to: NodeId) {
-		self.entry_mut(from).buffers().outgoing.remove(&to);
-		self.entry_mut(to).buffers().incoming.remove(&from);
+		self.entry_mut(from).get_mut().outgoing.remove(&to);
+		self.entry_mut(to).get_mut().incoming.remove(&from);
 	}
 
 	pub fn insert(&mut self, node: Node) -> Option<Node> {
 		match self.graph.entry(node.id()) {
-			hash_map::Entry::Occupied(mut entry) => {
-				Some(std::mem::replace(entry.get_mut().node(), node))
-			}
+			hash_map::Entry::Occupied(mut entry) => Some(std::mem::replace(
+				entry.get_mut().get_mut().node.as_mut(),
+				node,
+			)),
 			hash_map::Entry::Vacant(entry) => {
 				entry.insert(Entry::new(node, self.max_frames));
 				if self.queue.capacity() < self.graph.len() {
@@ -381,12 +370,12 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 	pub fn remove(&mut self, node: NodeId) -> Option<Node> {
 		let mut entry = self.graph.remove(&node)?;
 
-		for &incoming in entry.buffers().incoming.keys() {
-			self.entry_mut(incoming).buffers().outgoing.remove(&node);
+		for &incoming in entry.get_mut().incoming.keys() {
+			self.entry_mut(incoming).get_mut().outgoing.remove(&node);
 		}
 
-		for &outgoing in &entry.buffers().outgoing {
-			self.entry_mut(outgoing).buffers().incoming.remove(&node);
+		for &outgoing in &entry.get_mut().outgoing {
+			self.entry_mut(outgoing).get_mut().incoming.remove(&node);
 		}
 
 		Some(entry.into_node())
@@ -397,7 +386,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 			debug_assert_eq!(entry.indegree.load(Relaxed), usize::MAX);
 
 			entry
-				.read_buffers_uncontended()
+				.read_uncontended()
 				.outgoing
 				.iter()
 				.map(|node| &this.graph[node])
@@ -406,7 +395,7 @@ impl<Node: NodeImpl> AudioGraph<Node> {
 		}
 
 		for entry in self.graph.values_mut() {
-			*entry.indegree.get_mut() = entry.buffers().incoming.len();
+			*entry.indegree.get_mut() = entry.get_mut().incoming.len();
 		}
 
 		self.graph
