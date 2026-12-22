@@ -79,46 +79,50 @@ impl File {
 			}
 
 			fn view(&self, _state: &Self::State) -> Element<'a, Self::Event> {
-				button(
-					mouse_area(
-						row![
-							if Some(&*self.this.path) == self.audio_preview {
-								play()
-							} else {
-								match self.this.kind {
-									FileKind::Midi => file_music(),
-									FileKind::Audio => file_headphone(),
-									FileKind::Video => file_video_camera(),
-									FileKind::Project => file_play(),
-									FileKind::Unknown => file(),
-								}
-							},
-							text(&*self.this.name)
-								.wrapping(text::Wrapping::None)
-								.ellipsis(text::Ellipsis::End)
-						]
-						.padding(1)
-						.spacing(2)
-						.width(Fill),
+				let FileView {
+					this: File { path, name, kind },
+					audio_preview,
+				} = *self;
+				virtualized(move || {
+					button(
+						mouse_area(
+							row![
+								if Some(&**path) == audio_preview {
+									play()
+								} else {
+									match kind {
+										FileKind::Midi => file_music(),
+										FileKind::Audio => file_headphone(),
+										FileKind::Video => file_video_camera(),
+										FileKind::Project => file_play(),
+										FileKind::Unknown => file(),
+									}
+								},
+								text(&**name)
+									.wrapping(text::Wrapping::None)
+									.ellipsis(text::Ellipsis::End)
+							]
+							.padding(1)
+							.spacing(2)
+							.width(Fill),
+						)
+						.on_press(Event::Press)
+						.on_release(Event::Release)
+						.on_exit(Event::Exit),
 					)
-					.on_press(Event::Press)
-					.on_release(Event::Release)
-					.on_exit(Event::Exit),
-				)
-				.padding(0)
-				.height(LINE_HEIGHT + 2.0)
-				.style(button::text)
-				.on_press_with(|| unreachable!())
-				.into()
+					.padding(0)
+					.height(LINE_HEIGHT + 2.0)
+					.style(button::text)
+					.on_press_with(|| unreachable!())
+					.into()
+				})
 			}
 		}
 
 		(
-			virtualized(move || {
-				component(FileView {
-					this: self,
-					audio_preview,
-				})
+			component(FileView {
+				this: self,
+				audio_preview,
 			}),
 			LINE_HEIGHT + 2.0,
 		)
