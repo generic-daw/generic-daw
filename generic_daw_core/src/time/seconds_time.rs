@@ -77,8 +77,9 @@ impl SecondsTime {
 	}
 
 	#[must_use]
-	pub const fn to_beat_time(self, transport: &Transport) -> BeatTime {
-		BeatTime::from_bits(self.to_bits() * transport.bpm.get() as u64 / 60)
+	pub fn to_beat_time(self, transport: &Transport) -> BeatTime {
+		BeatTime::from_bits(self.to_bits() * u64::from(transport.bpm.get()) / 60)
+			.remove_swing(transport)
 	}
 
 	#[must_use]

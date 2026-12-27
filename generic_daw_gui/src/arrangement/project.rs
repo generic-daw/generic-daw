@@ -39,6 +39,7 @@ impl Arrangement {
 					start: loop_range.start().to_bits(),
 					end: loop_range.end().to_bits(),
 				}),
+			swing: self.transport().swing,
 		});
 
 		let mut samples = HashMap::new();
@@ -297,6 +298,7 @@ impl Arrangement {
 			bpm,
 			numerator,
 			loop_range,
+			swing,
 		} = reader.transport();
 
 		arrangement.set_bpm(NonZero::new(bpm as u16)?);
@@ -307,6 +309,7 @@ impl Arrangement {
 				BeatTime::from_bits(loop_range.end),
 			)
 		}));
+		arrangement.set_swing(swing);
 
 		let mut samples = HashMap::<_, HashMap<_, HashMap<_, _>>>::new();
 		for (index, sample) in reader.iter_samples() {

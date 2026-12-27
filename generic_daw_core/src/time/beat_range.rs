@@ -23,7 +23,7 @@ impl BeatRange {
 	}
 
 	#[must_use]
-	pub const fn to_frames(self, transport: &Transport) -> (usize, usize) {
+	pub fn to_frames(self, transport: &Transport) -> (usize, usize) {
 		(
 			self.start().to_frames(transport),
 			self.end().to_frames(transport),

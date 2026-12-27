@@ -7,8 +7,9 @@ use crate::{
 	config_view::{self, ConfigView},
 	file_tree::{self, FileKind, FileTree},
 	icons::{
-		arrow_big_right, chart_no_axes_gantt, cpu, gavel, keyboard_music, magnet, menu, metronome,
-		panel_bottom_dashed, pause, play, plus, sliders_vertical, square,
+		arrow_big_right, arrows_from_axis_vertical, chart_no_axes_gantt, clock_fading, cpu, gavel,
+		keyboard_music, magnet, menu, metronome, panel_bottom_dashed, pause, play, plus,
+		rotate_ccw, sliders_vertical, square,
 	},
 	plugin_picker::{self, PluginPicker},
 	state::{DEFAULT_SPLIT_HEIGHT, DEFAULT_SPLIT_WIDTH, MIN_SPLIT_HEIGHT, MIN_SPLIT_WIDTH, State},
@@ -199,6 +200,7 @@ pub enum Message {
 	TappedBpm,
 	ChangedBpm(Option<u16>),
 	ChangedNumerator(Option<u8>),
+	ChangedSwing(f64),
 	ChangedGridSize(f32),
 	NarrowedGrid,
 	WidenedGrid,
@@ -974,6 +976,12 @@ impl Daw {
 						.set_numerator(NonZero::new(numerator.clamp(1, 99)).unwrap());
 				}
 			}
+			Message::ChangedSwing(mut swing) => {
+				if (swing - 2.0 / 3.0).abs() < 0.005 {
+					swing = 2.0 / 3.0;
+				}
+				self.arrangement_view.arrangement.set_swing(swing);
+			}
 			Message::CycleForwards => {
 				let (message, this, other): (fn(_) -> _, _, _) = if let Some(bottom_pane) =
 					self.bottom_pane
@@ -1354,12 +1362,57 @@ impl Daw {
 								} else {
 									checkbox::secondary
 								}),
-							slider(0.5..=4.5, self.state.grid.size, Message::ChangedGridSize)
-								.style(if self.state.grid.enabled {
-									slider::primary
-								} else {
-									slider::secondary
-								})
+							row![
+								arrows_from_axis_vertical(),
+								ContextMenu::new(
+									slider(
+										0.5..=4.5,
+										self.state.grid.size,
+										Message::ChangedGridSize,
+									)
+									.default(2.5f32)
+									.style(
+										if self.state.grid.enabled {
+											slider::primary
+										} else {
+											slider::secondary
+										}
+									),
+									|| container(
+										menu_entry(rotate_ccw(), "Reset", "Ctrl-Click")
+											.on_press(Message::ChangedGridSize(2.5))
+									)
+									.width(160)
+									.style(container_with_radius(weaker_bordered_box, 5))
+									.into()
+								),
+							]
+							.spacing(5)
+							.align_y(Center),
+							rule::horizontal(1),
+							row![
+								clock_fading(),
+								ContextMenu::new(
+									slider(
+										0.0..=1.0,
+										((transport.swing - 0.5) / 0.25).powf(f64::log(2.0, 1.5)),
+										|v| Message::ChangedSwing(
+											0.5 + 0.25 * v.powf(f64::log2(1.5))
+										)
+									)
+									.step(f32::EPSILON)
+									.default(0.0),
+									|| container(
+										menu_entry(rotate_ccw(), "Reset", "Ctrl-Click")
+											.on_press(Message::ChangedSwing(0.5))
+									)
+									.width(160)
+									.style(container_with_radius(weaker_bordered_box, 5))
+									.into()
+								)
+							]
+							.spacing(5)
+							.align_y(Center)
 						]
 						.width(Shrink)
 						.spacing(5)

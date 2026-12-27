@@ -62,12 +62,12 @@ impl BeatTime {
 	}
 
 	#[must_use]
-	pub const fn from_frames(frames: usize, transport: &Transport) -> Self {
+	pub fn from_frames(frames: usize, transport: &Transport) -> Self {
 		SecondsTime::from_frames(frames, transport).to_beat_time(transport)
 	}
 
 	#[must_use]
-	pub const fn to_frames(self, transport: &Transport) -> usize {
+	pub fn to_frames(self, transport: &Transport) -> usize {
 		self.to_seconds_time(transport).to_frames(transport)
 	}
 
@@ -77,8 +77,10 @@ impl BeatTime {
 	}
 
 	#[must_use]
-	pub const fn to_seconds_time(self, transport: &Transport) -> SecondsTime {
-		SecondsTime::from_bits((self.to_bits() * 60).div_ceil(transport.bpm.get() as u64))
+	pub fn to_seconds_time(self, transport: &Transport) -> SecondsTime {
+		SecondsTime::from_bits(
+			(self.add_swing(transport).to_bits() * 60).div_ceil(transport.bpm.get().into()),
+		)
 	}
 
 	#[must_use]
@@ -143,6 +145,23 @@ impl BeatTime {
 	#[must_use]
 	pub const fn bar_round(self, transport: &Transport) -> Self {
 		self.round(Self::new(transport.numerator.get() as u64, 0))
+	}
+
+	pub(super) fn add_swing(self, transport: &Transport) -> Self {
+		const HALF_BEAT: BeatTime = BeatTime::new(0, BeatTime::FACTOR / 2);
+		let beat = self.beat_floor();
+		let tick = self - beat;
+		let swung = tick.min(HALF_BEAT) * (transport.swing * 2.0)
+			+ tick.saturating_sub(HALF_BEAT) * ((1.0 - transport.swing) * 2.0);
+		beat + swung
+	}
+
+	pub(super) fn remove_swing(self, transport: &Transport) -> Self {
+		let beat = self.beat_floor();
+		let tick = self - beat;
+		let straight = tick.min(Self::BEAT * transport.swing) / (transport.swing * 2.0)
+			+ tick.saturating_sub(Self::BEAT * transport.swing) / ((1.0 - transport.swing) * 2.0);
+		beat + straight
 	}
 }
 

@@ -70,7 +70,7 @@ impl OffsetBeatSpan {
 		self.offset = len.saturating_sub(self.offset() + self.len() * stretch);
 	}
 
-	pub const fn slip_to(&mut self, new_offset: BeatTime, transport: &Transport) {
+	pub fn slip_to(&mut self, new_offset: BeatTime, transport: &Transport) {
 		self.offset = new_offset.to_seconds_time(transport);
 	}
 

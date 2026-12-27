@@ -13,7 +13,7 @@ use crate::{
 };
 use generic_daw_core::{
 	AudioClip, MidiClip, MidiPatternId, SampleId, Transition, Transport,
-	time::{BeatTime, SecondsTime},
+	time::{BeatRange, BeatTime, SecondsTime},
 };
 use iced::{
 	Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme, Vector,
@@ -853,23 +853,23 @@ impl<Message> Widget<Message, Theme, Renderer> for Clip<'_, Message> {
 					.fold((255, 0), |(min, max), key| (key.min(min), key.max(max)));
 
 				let note_height = unclipped_bounds.height / f32::from(max - min + 3);
+				let start = inner.clip.position.start().to_frames(self.transport);
 				let offset = Vector::new(layout.position().x, layout.position().y + header_height);
 
-				for note in &inner.pattern.notes {
-					let start_pixel = note
-						.position
-						.start()
-						.saturating_sub(inner.clip.position.offset())
-						.to_frames(self.transport) as f32
-						/ (frames_per_px * inner.clip.stretch as f32);
-					let end_pixel = note
-						.position
-						.end()
-						.saturating_sub(inner.clip.position.offset())
-						.to_frames(self.transport) as f32
-						/ (frames_per_px * inner.clip.stretch as f32);
+				for (key, position) in inner.pattern.notes.iter().filter_map(|note| {
+					Some((
+						note.key.0,
+						(note.position / inner.clip.stretch + inner.clip.position.start())
+							.saturating_sub(inner.clip.position.offset())?
+							.clamp(inner.clip.position.beat_range())?,
+					))
+				}) {
+					let start_pixel =
+						(position.start().to_frames(self.transport) - start) as f32 / frames_per_px;
+					let end_pixel =
+						(position.end().to_frames(self.transport) - start) as f32 / frames_per_px;
 
-					let top_pixel = f32::from(max - note.key.0 + 1) * note_height;
+					let top_pixel = f32::from(max - key + 1) * note_height;
 
 					let Some(bounds) = Rectangle::new(
 						Point::new(start_pixel, top_pixel) + offset,
@@ -924,39 +924,27 @@ impl<Message> Widget<Message, Theme, Renderer> for Clip<'_, Message> {
 					.fold((255, 0), |(min, max), key| (key.min(min), key.max(max)));
 
 				let note_height = unclipped_bounds.height / f32::from(max - min + 3);
+				let start = inner.position.to_frames(self.transport);
 				let offset = Vector::new(layout.position().x, layout.position().y + header_height);
 
-				for note in &inner.notes {
+				for (key, position) in inner
+					.notes
+					.iter()
+					.map(|&note| (note.key.0, note.position))
+					.chain(inner.playing.iter().map(|((_, key), &(_, position))| {
+						(
+							key.as_int(),
+							BeatRange::new(position, inner.len(self.transport)),
+						)
+					}))
+					.map(|(key, position)| (key, position + inner.position))
+				{
 					let start_pixel =
-						note.position.start().to_frames(self.transport) as f32 / frames_per_px;
+						(position.start().to_frames(self.transport) - start) as f32 / frames_per_px;
 					let end_pixel =
-						note.position.end().to_frames(self.transport) as f32 / frames_per_px;
+						(position.end().to_frames(self.transport) - start) as f32 / frames_per_px;
 
-					let top_pixel = f32::from(max - note.key.0 + 1) * note_height;
-
-					let Some(bounds) = Rectangle::new(
-						Point::new(start_pixel, top_pixel) + offset,
-						Size::new(end_pixel - start_pixel, note_height),
-					)
-					.intersection(&lower_bounds) else {
-						continue;
-					};
-
-					renderer.fill_quad(
-						Quad {
-							bounds,
-							..Quad::default()
-						},
-						theme.palette().background.strong.text,
-					);
-				}
-
-				for ((_, key), (_, start)) in &inner.playing {
-					let start_pixel = start.to_frames(self.transport) as f32 / frames_per_px;
-					let end_pixel =
-						inner.end(self.transport).to_frames(self.transport) as f32 / frames_per_px;
-
-					let top_pixel = f32::from(max - key.as_int() + 1) * note_height;
+					let top_pixel = f32::from(max - key + 1) * note_height;
 
 					let Some(bounds) = Rectangle::new(
 						Point::new(start_pixel, top_pixel) + offset,

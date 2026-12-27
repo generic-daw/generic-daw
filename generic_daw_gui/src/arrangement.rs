@@ -671,6 +671,13 @@ impl Arrangement {
 		}
 	}
 
+	pub fn set_swing(&mut self, swing: f64) {
+		if self.transport.swing != swing {
+			self.transport.swing = swing;
+			self.send(Message::Swing(swing));
+		}
+	}
+
 	pub fn track_toggle_solo(&mut self, id: NodeId) {
 		let solo = (self.solo != Some(id)).then_some(id);
 

@@ -53,9 +53,11 @@ static GLYPHS: &[(&str, char)] = &[
 	icon!(between_horizontal_start = 58770),
 	icon!(between_vertical_start = 58772),
 	icon!(chevrons_left_right_ellipsis = 58911),
+	icon!(clock_fading = 58954),
 	icon!(metronome = 59068),
 	icon!(square_arrow_right_enter = 59075),
 	icon!(midi_port = 59193),
+	icon!(arrows_from_axis_vertical = 59480),
 ];
 
 pub fn main() {

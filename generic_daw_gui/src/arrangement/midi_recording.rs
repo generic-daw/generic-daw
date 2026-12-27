@@ -29,11 +29,11 @@ impl MidiRecording {
 	}
 
 	pub fn end(&self, transport: &Transport) -> BeatTime {
-		self.position + self.len(transport)
+		BeatTime::from_frames(self.position.to_frames(transport) + self.frames, transport)
 	}
 
 	pub fn len(&self, transport: &Transport) -> BeatTime {
-		BeatTime::from_frames(self.frames, transport)
+		self.end(transport) - self.position
 	}
 
 	pub fn recorded(&mut self, actions: &[TimedMidiAction<BeatTime>], frames: usize) {

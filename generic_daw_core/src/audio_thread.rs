@@ -51,6 +51,7 @@ pub enum Message {
 	AudioPreview(Option<AudioPreview>),
 	Bpm(NonZero<u16>),
 	Numerator(NonZero<u8>),
+	Swing(f64),
 	TogglePlayback,
 	ToggleMetronome,
 	Position(Version, SecondsTime),
@@ -193,6 +194,7 @@ pub struct Transport {
 	pub frames: NonZero<u32>,
 	pub bpm: NonZero<u16>,
 	pub numerator: NonZero<u8>,
+	pub swing: f64,
 	pub playing: bool,
 	pub metronome: bool,
 	pub position: SecondsTime,
@@ -215,6 +217,7 @@ impl Transport {
 			frames,
 			bpm: NonZero::new(140).unwrap(),
 			numerator: NonZero::new(4).unwrap(),
+			swing: 0.5,
 			playing: false,
 			metronome: false,
 			position: SecondsTime::ZERO,
@@ -547,6 +550,7 @@ impl AudioThread {
 				Message::AudioPreview(audio_preview) => self.audio_preview = audio_preview,
 				Message::Bpm(bpm) => self.transport_mut().bpm = bpm,
 				Message::Numerator(numerator) => self.transport_mut().numerator = numerator,
+				Message::Swing(swing) => self.transport_mut().swing = swing,
 				Message::TogglePlayback => {
 					self.transport_mut().playing.toggle();
 					if self.transport().playing {

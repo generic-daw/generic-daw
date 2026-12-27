@@ -51,6 +51,8 @@ pub struct Transport {
 	pub numerator: u32,
 	#[prost(message, optional)]
 	pub loop_range: Option<BeatRange>,
+	#[prost(double, default = 0.5)]
+	pub swing: f64,
 }
 
 #[derive(Clone, Message)]
