@@ -39,7 +39,7 @@ impl BeatSpan {
 
 	#[must_use]
 	pub fn end(self, transport: &Transport) -> BeatTime {
-		self.start() + self.len().to_beat_time(transport)
+		(self.start().to_seconds_time(transport) + self.len()).to_beat_time(transport)
 	}
 
 	#[must_use]
