@@ -7,9 +7,9 @@ use crate::{
 	config_view::{self, ConfigView},
 	file_tree::{self, FileKind, FileTree},
 	icons::{
-		arrow_big_right, arrows_from_axis_vertical, chart_no_axes_gantt, clock_fading, cpu, gavel,
+		arrow_big_right, arrows_from_axis_vertical, chart_no_axes_gantt, cpu, eighth_notes, gavel,
 		keyboard_music, magnet, menu, metronome, panel_bottom_dashed, pause, play, plus,
-		rotate_ccw, sliders_vertical, square,
+		rotate_ccw, sixteenth_notes, sliders_vertical, square,
 	},
 	plugin_picker::{self, PluginPicker},
 	state::{DEFAULT_SPLIT_HEIGHT, DEFAULT_SPLIT_WIDTH, MIN_SPLIT_HEIGHT, MIN_SPLIT_WIDTH, State},
@@ -977,8 +977,8 @@ impl Daw {
 				}
 			}
 			Message::ChangedSwing(mut swing) => {
-				if (swing - 2.0 / 3.0).abs() < 0.005 {
-					swing = 2.0 / 3.0;
+				if (swing.abs() - 2.0 / 3.0).abs() < 0.005 {
+					swing = (2f64 / 3f64).copysign(swing);
 				}
 				self.arrangement_view.arrangement.set_swing(swing);
 			}
@@ -1391,20 +1391,33 @@ impl Daw {
 							.align_y(Center),
 							rule::horizontal(1),
 							row![
-								clock_fading(),
+								button(
+									mouse_area(if transport.swing.is_sign_positive() {
+										sixteenth_notes()
+									} else {
+										eighth_notes()
+									})
+									.on_press(Message::ChangedSwing(-transport.swing)),
+								)
+								.padding(0)
+								.style(button::text)
+								.on_press_with(|| unreachable!()),
 								ContextMenu::new(
 									slider(
 										0.0..=1.0,
-										((transport.swing - 0.5) / 0.25).powf(f64::log(2.0, 1.5)),
+										((transport.swing.abs() - 0.5) / 0.25)
+											.powf(f64::log(2.0, 1.5)),
 										|v| Message::ChangedSwing(
-											0.5 + 0.25 * v.powf(f64::log2(1.5))
+											(0.5 + 0.25 * v.powf(f64::log2(1.5)))
+												.copysign(transport.swing)
 										)
 									)
 									.step(f32::EPSILON)
 									.default(0.0),
 									|| container(
-										menu_entry(rotate_ccw(), "Reset", "Ctrl-Click")
-											.on_press(Message::ChangedSwing(0.5))
+										menu_entry(rotate_ccw(), "Reset", "Ctrl-Click").on_press(
+											Message::ChangedSwing(0.5f64.copysign(transport.swing))
+										)
 									)
 									.width(160)
 									.style(container_with_radius(weaker_bordered_box, 5))

@@ -1975,7 +1975,7 @@ impl ArrangementView {
 												.on_press(Message::PluginMixChanged(
 													self.selected,
 													i,
-													1.0
+													1f32.copysign(plugin.mix)
 												)),
 											container(rule::horizontal(1))
 												.padding(padding::horizontal(5)),

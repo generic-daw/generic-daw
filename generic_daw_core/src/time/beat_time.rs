@@ -147,21 +147,25 @@ impl BeatTime {
 		self.round(Self::new(transport.numerator.get() as u64, 0))
 	}
 
+	#[expect(clippy::similar_names)]
 	pub(super) fn add_swing(self, transport: &Transport) -> Self {
-		const HALF_BEAT: BeatTime = BeatTime::new(0, BeatTime::FACTOR / 2);
-		let beat = self.beat_floor();
-		let tick = self - beat;
-		let swung = tick.min(HALF_BEAT) * (transport.swing * 2.0)
-			+ tick.saturating_sub(HALF_BEAT) * ((1.0 - transport.swing) * 2.0);
-		beat + swung
+		let interval = Self::BEAT / (u64::from(transport.swing.is_sign_positive()) + 1);
+		let swing = transport.swing.abs();
+		let full = self.floor(interval);
+		let part = self - full;
+		let swung = part.min(interval * 0.5) * (swing * 2.0)
+			+ part.saturating_sub(interval * 0.5) * ((1.0 - swing) * 2.0);
+		full + swung
 	}
 
 	pub(super) fn remove_swing(self, transport: &Transport) -> Self {
-		let beat = self.beat_floor();
-		let tick = self - beat;
-		let straight = tick.min(Self::BEAT * transport.swing) / (transport.swing * 2.0)
-			+ tick.saturating_sub(Self::BEAT * transport.swing) / ((1.0 - transport.swing) * 2.0);
-		beat + straight
+		let interval = Self::BEAT / (u64::from(transport.swing.is_sign_positive()) + 1);
+		let swing = transport.swing.abs();
+		let full = self.floor(interval);
+		let part = self - full;
+		let straight = part.min(interval * swing) / (swing * 2.0)
+			+ part.saturating_sub(interval * swing) / ((1.0 - swing) * 2.0);
+		full + straight
 	}
 }
 

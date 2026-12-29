@@ -217,7 +217,7 @@ pub fn number_input<'a>(
 			range,
 			value,
 			default,
-			radius
+			radius: radius.right(0)
 		})
 		.map(Some),
 		text_input("", value)

@@ -129,8 +129,9 @@ impl Node {
 
 	pub fn volume_context_menu(&self, tab: Tab) -> Element<'_, Message> {
 		container(column![
-			menu_entry(rotate_ccw(), "Reset", "Ctrl-Click")
-				.on_press(Message::ChannelVolumeChanged(self.id, 1.0)),
+			menu_entry(rotate_ccw(), "Reset", "Ctrl-Click").on_press(
+				Message::ChannelVolumeChanged(self.id, 1f32.copysign(self.utility.volume))
+			),
 			container(rule::horizontal(1)).padding(padding::horizontal(5)),
 			menu_entry(
 				arrow_up_down(),
