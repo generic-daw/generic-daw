@@ -126,7 +126,7 @@ pub enum Message {
 	TrackToggleEnabled(NodeId),
 	TrackToggleSolo(NodeId),
 
-	SeekTo(BeatTime),
+	SeekTo(SecondsTime),
 	SetLoopMarker(Option<BeatRange>),
 
 	InputChangeChannels(NodeId, Channels),
@@ -1597,6 +1597,7 @@ impl ArrangementView {
 	fn view_playlist<'a>(&'a self, state: &'a State) -> Element<'a, Message> {
 		Seeker::new(
 			self.arrangement.transport(),
+			self.arrangement.stop_pos(),
 			&state.grid,
 			self.playlist.borrow().position,
 			self.playlist.borrow().scale,
@@ -2437,6 +2438,7 @@ impl ArrangementView {
 
 		Seeker::new(
 			self.arrangement.transport(),
+			self.arrangement.stop_pos(),
 			&state.grid,
 			self.piano_roll.borrow().position
 				+ Vector::new(

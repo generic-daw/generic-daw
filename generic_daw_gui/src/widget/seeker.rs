@@ -50,11 +50,12 @@ struct State {
 #[derive(Debug)]
 pub struct Seeker<'a, Message> {
 	transport: &'a Transport,
+	stop_pos: &'a SecondsTime,
 	grid: &'a Grid,
 	position: Vector,
 	scale: Vector,
 	children: NoDebug<[Element<'a, Message>; 2]>,
-	seek_to: fn(BeatTime) -> Message,
+	seek_to: fn(SecondsTime) -> Message,
 	set_loop_range: fn(Option<BeatRange>) -> Message,
 	pan: fn(Vector, f32, f32) -> Message,
 	zoom: fn(Vector, Point, f32, f32) -> Message,
@@ -237,7 +238,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Seeker<'_, Message> {
 
 					if last_time != time {
 						state.status = Status::SeekingBeats(time);
-						shell.publish((self.seek_to)(time));
+						shell.publish((self.seek_to)(time.to_seconds_time(self.transport)));
 						shell.capture_event();
 					}
 				}
@@ -294,7 +295,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Seeker<'_, Message> {
 
 					if last_time != time {
 						state.status = Status::SeekingSeconds(time);
-						shell.publish((self.seek_to)(time.to_beat_time(self.transport)));
+						shell.publish((self.seek_to)(time));
 						shell.capture_event();
 					}
 				}
@@ -418,7 +419,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Seeker<'_, Message> {
 						Status::TrimmingLoopBeats(time)
 					}
 				} else {
-					shell.publish((self.seek_to)(time));
+					shell.publish((self.seek_to)(time.to_seconds_time(self.transport)));
 					Status::SeekingBeats(time)
 				};
 				shell.capture_event();
@@ -461,7 +462,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Seeker<'_, Message> {
 						Status::TrimmingLoopSeconds(time)
 					}
 				} else {
-					shell.publish((self.seek_to)(time.to_beat_time(self.transport)));
+					shell.publish((self.seek_to)(time));
 					Status::SeekingSeconds(time)
 				};
 			}
@@ -657,18 +658,20 @@ impl<Message> Widget<Message, Theme, Renderer> for Seeker<'_, Message> {
 impl<'a, Message> Seeker<'a, Message> {
 	pub fn new(
 		transport: &'a Transport,
+		stop_pos: &'a SecondsTime,
 		grid: &'a Grid,
 		position: Vector,
 		scale: Vector,
 		left: impl Into<Element<'a, Message>>,
 		right: impl Into<Element<'a, Message>>,
-		seek_to: fn(BeatTime) -> Message,
+		seek_to: fn(SecondsTime) -> Message,
 		set_loop_range: fn(Option<BeatRange>) -> Message,
 		pan: fn(Vector, f32, f32) -> Message,
 		zoom: fn(Vector, Point, f32, f32) -> Message,
 	) -> Self {
 		Self {
 			transport,
+			stop_pos,
 			grid,
 			position,
 			scale,
@@ -967,6 +970,19 @@ impl<'a, Message> Seeker<'a, Message> {
 					0.0,
 				)
 		};
+
+		renderer.fill_quad(
+			Quad {
+				bounds: Rectangle::new(
+					offset_time(self.stop_pos.to_beat_time(self.transport)),
+					Size::new(1.5, bounds.height),
+				)
+				.intersection(&bounds)
+				.unwrap_or_default(),
+				..Quad::default()
+			},
+			theme.palette().primary.weak.color,
+		);
 
 		renderer.fill_quad(
 			Quad {

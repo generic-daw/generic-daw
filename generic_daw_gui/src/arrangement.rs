@@ -59,6 +59,7 @@ static HOST: LazyLock<HostInfo> = LazyLock::new(|| {
 #[derive(Debug)]
 pub struct Arrangement {
 	transport: Transport,
+	stop_pos: SecondsTime,
 	load: Option<f32>,
 
 	samples: BTreeMap<SampleId, Sample>,
@@ -111,6 +112,7 @@ impl Arrangement {
 		(
 			Self {
 				transport,
+				stop_pos: transport.position,
 				load: None,
 
 				samples: BTreeMap::new(),
@@ -346,6 +348,10 @@ impl Arrangement {
 
 	pub fn transport(&self) -> &Transport {
 		&self.transport
+	}
+
+	pub fn stop_pos(&self) -> &SecondsTime {
+		&self.stop_pos
 	}
 
 	pub fn load(&self) -> f32 {
@@ -634,7 +640,14 @@ impl Arrangement {
 			self.toggle_playback();
 		}
 
-		self.seek_to(self.transport.loop_range.map_or_default(BeatRange::start));
+		self.seek_to(if self.transport.position == self.stop_pos {
+			self.transport
+				.loop_range
+				.map_or_default(BeatRange::start)
+				.to_seconds_time(&self.transport)
+		} else {
+			self.stop_pos
+		});
 
 		self.send(Message::Reset);
 	}
@@ -649,24 +662,21 @@ impl Arrangement {
 		self.send(Message::ToggleMetronome);
 	}
 
-	pub fn seek_to(&mut self, position: BeatTime) {
+	pub fn seek_to(&mut self, position: SecondsTime) {
 		self.transport.version = Version::unique();
-		self.transport.position = position.to_seconds_time(&self.transport);
-		self.send(Message::Position(
-			self.transport.version,
-			self.transport.position,
-		));
+		self.transport.position = position;
+		self.send(Message::Position(self.transport.version, position));
+		self.stop_pos = position;
 	}
 
 	pub fn set_loop_range(&mut self, loop_range: Option<BeatRange>) {
 		if self.transport.loop_range != loop_range {
 			self.transport.loop_range = loop_range;
 			self.send(Message::LoopRange(loop_range));
-
 			if !self.transport.playing
 				&& let Some(loop_range) = self.transport.loop_range
 			{
-				self.seek_to(loop_range.start());
+				self.seek_to(loop_range.start().to_seconds_time(&self.transport));
 			}
 		}
 	}
