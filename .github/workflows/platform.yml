@@ -1,0 +1,64 @@
+name: rust platform
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+      binary:
+        required: true
+        type: string
+jobs:
+  check:
+    runs-on: ${{ inputs.os }}
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@cargo-hack
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
+      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
+      - run: cargo hack check --workspace
+  clippy:
+    needs: check
+    runs-on: ${{ inputs.os }}
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
+      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
+      - run: cargo clippy -- -D warnings
+  build:
+    if: github.ref == 'refs/heads/main'
+    needs: clippy
+    runs-on: ${{ inputs.os }}
+    env:
+      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
+      - if: runner.os == 'Windows'
+        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
+      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: generic-daw-${{ inputs.os }}
+          path: ${{ inputs.binary }}
+          compression-level: 9

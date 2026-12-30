@@ -9,69 +9,21 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --all --check
-  check:
+  linux:
     needs: fmt
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
-    env:
-      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@cargo-hack
-      - uses: Swatinem/rust-cache@v2
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
-      - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
-      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
-      - run: cargo hack check --workspace
-  clippy:
-    needs: check
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
-    env:
-      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
-      - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
-      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
-      - run: cargo clippy -- -D warnings
-  build:
-    if: github.ref == 'refs/heads/main'
-    needs: clippy
-    runs-on: ${{ matrix.os.os }}
-    strategy:
-      matrix:
-        os:
-          - { os: ubuntu-latest, path: target/release/generic_daw }
-          - { os: windows-latest, path: target/release/generic_daw.exe }
-          - { os: macos-latest, path: target/release/generic_daw }
-    env:
-      CPAL_ASIO_DIR: ${{ github.workspace }}/ASIOSDK
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpipewire-0.3-dev
-      - if: runner.os == 'Windows'
-        run: curl https://www.steinberg.net/asiosdk -Lo asiosdk.zip && tar -xf asiosdk.zip
-      - run: curl https://unpkg.com/lucide-static@latest/font/Lucide.ttf -Lo Lucide.ttf
-      - run: cargo build --release
-      - uses: actions/upload-artifact@v7
-        with:
-          name: generic-daw-${{ matrix.os.os }}
-          path: ${{ matrix.os.path }}
-          compression-level: 9
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: ubuntu-latest
+      binary: target/release/generic_daw
+  windows:
+    needs: fmt
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: windows-latest
+      binary: target/release/generic_daw.exe
+  macos:
+    needs: fmt
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: macos-latest
+      binary: target/release/generic_daw
