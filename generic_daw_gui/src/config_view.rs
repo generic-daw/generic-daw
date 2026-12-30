@@ -1,13 +1,13 @@
 use crate::{
 	action::Action,
-	components::{number_input, pick_list_handle},
+	components::{menu_entry, number_input, pick_list_handle},
 	config::Config,
 	daw,
 	icons::{grip_vertical, plus, rotate_ccw, save, x},
 	stylefns::{
 		button_with_radius, container_with_radius, menu_style, pick_list_with_radius,
 		scrollable_style, scrollable_with_container, sweeten_column_style,
-		sweeten_column_with_radius, weak_bordered_box, weakest_bordered_box,
+		sweeten_column_with_radius, weak_bordered_box, weaker_bordered_box, weakest_bordered_box,
 	},
 	theme::Theme,
 	widget::{LINE_HEIGHT, TEXT_HEIGHT},
@@ -16,6 +16,7 @@ use generic_daw_core::{
 	DEFAULT_HOST, DeviceDescription, DeviceId, HostId, clap_host::DEFAULT_CLAP_PATHS, get_hosts,
 	get_input_devices, get_input_ports, get_output_devices, get_output_ports,
 };
+use generic_daw_widget::context_menu::ContextMenu;
 use iced::{
 	Center, Element, Fill, Font, Task, border,
 	font::Weight,
@@ -604,14 +605,24 @@ impl ConfigView {
 				row![
 					"Scale factor:",
 					text!("{:.1}", self.config.scale_factor).font(Font::MONOSPACE),
-					slider(
-						-1.0..=1.0,
-						self.config.scale_factor.log2(),
-						|scale_factor| Message::ChangedScaleFactor(
-							(scale_factor.exp2() * 10.0).round() / 10.0
+					ContextMenu::new(
+						slider(
+							-1.0..=1.0,
+							self.config.scale_factor.log2(),
+							|scale_factor| Message::ChangedScaleFactor(
+								(scale_factor.exp2() * 10.0).round() / 10.0
+							)
 						)
-					)
-					.step(f32::EPSILON),
+						.step(f32::EPSILON)
+						.default(0f32),
+						|| container(
+							menu_entry(rotate_ccw(), "Reset", "Ctrl-Click")
+								.on_press(Message::ChangedScaleFactor(1.0))
+						)
+						.width(160)
+						.style(container_with_radius(weaker_bordered_box, 5))
+						.into()
+					),
 					button(rotate_ccw())
 						.style(button_with_radius(button::primary, 5))
 						.padding(5)
