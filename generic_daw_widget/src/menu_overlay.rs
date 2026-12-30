@@ -100,6 +100,14 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for MenuOverlay<'_, '_,
 				} else {
 					*self.state = None;
 					shell.request_redraw();
+					if cursor.is_over(Rectangle {
+						x: self.bounds.x.min(self.bounds.x + self.bounds.width),
+						y: self.bounds.y.min(self.bounds.y + self.bounds.height),
+						width: self.bounds.width.abs(),
+						height: self.bounds.height.abs(),
+					}) {
+						shell.capture_event();
+					}
 				}
 			}
 			Event::Mouse(mouse::Event::ButtonReleased { .. })
